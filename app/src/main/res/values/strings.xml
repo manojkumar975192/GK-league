@@ -26,4 +26,6 @@
     <string name="rewards_claim_button">பரிசைப் பெறுக</string>
     <string name="rewards_my_claims">எனது பரிசுகள் &amp; சான்றிதழ்கள்</string>
     <string name="ad_label_sponsored">விளம்பரம்</string>
+    <string name="app_name">GK League</string>
+    <string name="default_web_client_id" translatable="false">1234567890-placeholder.apps.googleusercontent.com</string>
 </resources>
