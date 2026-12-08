@@ -347,3 +347,11 @@ class GeminiAiRepository {
         return Bitmap.createScaledBitmap(source, targetW, targetH, true)
     }
 }
+data class StudentIdExtractionResult(
+    val appearsToBeStudentId: Boolean = false,
+    val fullName: String = "",
+    val schoolName: String = "",
+    val studentIdNumber: String = "",
+    val gradeLevel: String = "",
+    val confidenceNote: String = ""
+)
