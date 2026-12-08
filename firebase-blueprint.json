@@ -2,24 +2,32 @@
   "entities": {
     "StudentProfile": {
       "title": "StudentProfile",
-      "description": "Verified student account profile, student ID verification metadata, lifetime performance metrics, and spendable reward points.",
+      "description": "Student account profile, lifetime performance metrics, and spendable reward points.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID of the student." },
-        "displayName": { "type": "string", "description": "Student full name extracted from Student ID card." },
+        "displayName": { "type": "string", "description": "Student full display name." },
         "schoolName": { "type": "string", "description": "School, college, or institution name." },
-        "studentIdNumber": { "type": "string", "description": "Verified student ID card number." },
-        "studentIdHash": { "type": "string", "description": "SHA-256 verification hash of student ID details." },
         "gradeLevel": { "type": "string", "description": "Student age group or academic level." },
-        "verificationStatus": { "type": "string", "enum": ["verified", "pending"], "description": "Verification state of the student ID card." },
         "rewardPoints": { "type": "integer", "description": "Current spendable League Points balance." },
         "totalScore": { "type": "integer", "description": "Cumulative correct GK answers across all official rounds." },
         "tournamentsCompleted": { "type": "integer", "description": "Count of official daily tournaments completed." },
+        "practiceTournamentsCompleted": { "type": "integer", "description": "Count of ad-gated 10-question, 5-minute small practice tournaments completed (+1 pt each)." },
         "currentStreak": { "type": "integer", "description": "Current consecutive daily tournament streak." },
         "bestStreak": { "type": "integer", "description": "Longest daily tournament streak achieved." },
         "lastPlayedDate": { "type": "string", "description": "Last official tournament date played (YYYY-MM-DD)." },
         "adRewardCountToday": { "type": "integer", "description": "Number of rewarded ads watched today (max 3)." },
         "adRewardDate": { "type": "string", "description": "Date key for adRewardCountToday (YYYY-MM-DD)." },
+        "banned": { "type": "boolean", "description": "Whether the student account is currently suspended by an administrator." },
+        "banReason": { "type": "string", "description": "Optional reason shown on the banned student lock screen." },
+        "bannedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when the student account was banned, or null when active." },
+        "managedByAdmin": { "type": "boolean", "description": "True when this duplicate student account was created and is controlled by an administrator." },
+        "clonedFromUid": { "type": "string", "description": "Optional source student UID if this duplicate account was cloned from an existing student." },
+        "createdByAdminUid": { "type": "string", "description": "UID of the administrator who created this duplicate student account." },
+        "referralCode": { "type": "string", "description": "Unique uppercase student referral code (e.g., GKL7K4M9P)." },
+        "referralCount": { "type": "integer", "description": "Number of qualified referrals credited to this student." },
+        "referralPointsEarned": { "type": "integer", "description": "Cumulative League Points earned from referrals (100 pts per referral)." },
+        "lastCreditedReferralUid": { "type": "string", "description": "UID of the most recently credited referred friend for atomic rule verification." },
         "categoryStats": { "type": "object", "description": "Map of GK category name to correct/total accuracy counts." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
@@ -28,10 +36,7 @@
         "uid",
         "displayName",
         "schoolName",
-        "studentIdNumber",
-        "studentIdHash",
         "gradeLevel",
-        "verificationStatus",
         "rewardPoints",
         "totalScore",
         "tournamentsCompleted",
@@ -45,7 +50,7 @@
     },
     "DailyTournament": {
       "title": "DailyTournament",
-      "description": "Shared daily 50-question, 25-minute AI-generated Tamil General Knowledge timed exam for a specific date.",
+      "description": "Legacy daily 50-question, 25-minute Tamil General Knowledge timed exam document keyed by date.",
       "type": "object",
       "properties": {
         "dateKey": { "type": "string", "description": "ISO date key YYYY-MM-DD." },
@@ -59,7 +64,7 @@
     },
     "TournamentSubmission": {
       "title": "TournamentSubmission",
-      "description": "Public daily leaderboard entry recording negative-marked score, pass status (pass mark 35/50), rank-tier points, server-verified submission timestamp, and completion speed.",
+      "description": "Public daily leaderboard entry recording negative-marked score, pass status (pass mark 12/20), rank-tier points, server-verified submission timestamp, and completion speed.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Submitting student UID." },
@@ -69,13 +74,13 @@
         "schoolName": { "type": "string", "description": "Verified school/institution name." },
         "gradeLevel": { "type": "string", "description": "Student level label." },
         "score": { "type": "number", "description": "Net score after negative marking (+1 correct, -0.25 wrong, 0 skipped)." },
-        "correctCount": { "type": "integer", "description": "Count of correct answers (0..50)." },
-        "wrongCount": { "type": "integer", "description": "Count of wrong answers (0..50)." },
-        "unansweredCount": { "type": "integer", "description": "Count of skipped answers (0..50)." },
-        "totalQuestions": { "type": "integer", "description": "Total questions in tournament (50)." },
-        "passed": { "type": "boolean", "description": "True if net score >= 35 pass mark." },
+        "correctCount": { "type": "integer", "description": "Count of correct answers (0..20)." },
+        "wrongCount": { "type": "integer", "description": "Count of wrong answers (0..20)." },
+        "unansweredCount": { "type": "integer", "description": "Count of skipped answers (0..20)." },
+        "totalQuestions": { "type": "integer", "description": "Total questions in tournament (20)." },
+        "passed": { "type": "boolean", "description": "True if net score >= 12 pass mark." },
         "rank": { "type": "integer", "description": "Provisional daily rank at submission time." },
-        "durationMillis": { "type": "integer", "description": "Elapsed finish time in milliseconds (max 25 minutes)." },
+        "durationMillis": { "type": "integer", "description": "Elapsed finish time in milliseconds (max 10 minutes)." },
         "pointsEarned": { "type": "integer", "description": "Rank-tier points: 1-10=50, 11-20=20, 21-30=10, 31+=5, fail=0." },
         "visibility": { "type": "string", "enum": ["public_leaderboard"], "description": "Explicit public leaderboard visibility marker." },
         "submittedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp() for first-to-submit priority." }
@@ -110,8 +115,8 @@
         "studentName": { "type": "string", "description": "Verified student display name." },
         "schoolName": { "type": "string", "description": "Verified school/institution name." },
         "gradeLevel": { "type": "string", "description": "Student level label." },
-        "monthlyScore": { "type": "integer", "description": "Cumulative rank-tier tournament points earned in this month." },
-        "tournamentsPlayed": { "type": "integer", "description": "Number of daily tournaments finished in this month." },
+        "monthlyScore": { "type": "integer", "description": "Total accumulated points earned in this month from daily tournaments and small practice tournaments." },
+        "tournamentsPlayed": { "type": "integer", "description": "Number of official daily tournaments finished in this month (0..31)." },
         "totalDurationMillis": { "type": "integer", "description": "Cumulative completion duration in milliseconds." },
         "visibility": { "type": "string", "enum": ["public_leaderboard"], "description": "Explicit public leaderboard visibility marker." },
         "lastSubmittedAt": { "type": "string", "format": "date-time", "description": "Latest official submission server timestamp." },
@@ -143,12 +148,13 @@
         "correctCount": { "type": "integer", "description": "Correct answer count." },
         "wrongCount": { "type": "integer", "description": "Wrong answer count." },
         "unansweredCount": { "type": "integer", "description": "Skipped answer count." },
-        "totalQuestions": { "type": "integer", "description": "Total questions count (50)." },
-        "passed": { "type": "boolean", "description": "True if score >= 35 pass mark." },
+        "totalQuestions": { "type": "integer", "description": "Total questions count (20)." },
+        "passed": { "type": "boolean", "description": "True if score >= 12 pass mark." },
         "rank": { "type": "integer", "description": "Rank achieved at submission." },
-        "durationMillis": { "type": "integer", "description": "Elapsed finish duration in milliseconds." },
+        "durationMillis": { "type": "integer", "description": "Elapsed finish duration in milliseconds (max 10 minutes)." },
         "pointsEarned": { "type": "integer", "description": "Rank-tier points awarded (0 if failed)." },
-        "selectedAnswers": { "type": "array", "description": "List of selected option indices per question (-1 if skipped)." },
+        "selectedAnswers": { "type": "array", "description": "List of 20 selected option indices per question (-1 if skipped)." },
+        "questions": { "type": "array", "description": "Optional snapshot of the student's 20 freshly shuffled Firestore questions for accurate post-exam review." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": [
@@ -166,28 +172,284 @@
         "createdAt"
       ]
     },
+    "PracticeAttempt": {
+      "title": "PracticeAttempt",
+      "description": "Immutable receipt for a completed ad-gated 10-question, 5-minute Small Practice Tournament awarding +1 participation reward point.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "description": "Unique practice session identifier." },
+        "uid": { "type": "string", "description": "Owning student UID." },
+        "dateKey": { "type": "string", "description": "IST date key YYYY-MM-DD." },
+        "modeLabel": { "type": "string", "description": "Practice tournament title (Quick Mix, Class 6-12, or Subject)." },
+        "score": { "type": "number", "description": "Practice score out of 10." },
+        "correctCount": { "type": "integer", "description": "Correct answers count (0..10)." },
+        "wrongCount": { "type": "integer", "description": "Wrong answers count (0..10)." },
+        "unansweredCount": { "type": "integer", "description": "Unanswered count (0..10)." },
+        "totalQuestions": { "type": "integer", "description": "Total questions in practice tournament (10)." },
+        "durationMillis": { "type": "integer", "description": "Elapsed finish duration in milliseconds (max 5 minutes / 300,000 ms)." },
+        "pointsEarned": { "type": "integer", "description": "Participation reward point awarded (always 1)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "attemptId",
+        "uid",
+        "dateKey",
+        "modeLabel",
+        "score",
+        "correctCount",
+        "wrongCount",
+        "unansweredCount",
+        "totalQuestions",
+        "durationMillis",
+        "pointsEarned",
+        "createdAt"
+      ]
+    },
     "RewardClaim": {
       "title": "RewardClaim",
-      "description": "Immutable redemption receipt for point-claimed gift cards, tech accessories, and monthly winner certificates.",
+      "description": "Immutable redemption receipt for point-claimed gift cards, tech accessories, UPI cash payouts (1,000 pts = ₹50 minimum), and monthly winner certificates.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Owning student UID." },
-        "rewardId": { "type": "string", "description": "Catalog reward identifier." },
-        "rewardTitle": { "type": "string", "description": "Human-readable reward title." },
-        "rewardCategory": { "type": "string", "enum": ["gift_card", "tech_accessory", "winner_certificate"], "description": "Category of claimed reward." },
-        "pointsCost": { "type": "integer", "description": "League Points redeemed for this claim." },
-        "claimCode": { "type": "string", "description": "Unique redemption or certificate verification code." },
+        "rewardId": { "type": "string", "description": "Catalog reward or cash payout identifier." },
+        "rewardTitle": { "type": "string", "description": "Human-readable reward or cash payout title." },
+        "rewardCategory": { "type": "string", "enum": ["gift_card", "tech_accessory", "winner_certificate", "cash_payout"], "description": "Category of claimed reward or cash payout." },
+        "pointsCost": { "type": "integer", "description": "League Points redeemed for this claim (min 1,000 pts for paid rewards/cash, 0 for Top-3 certificate)." },
+        "cashValueRupees": { "type": "number", "description": "Rupee equivalent at 1,000 points = ₹50 (optional for legacy claims, required for cash_payout)." },
+        "payoutMethod": { "type": "string", "enum": ["upi"], "description": "Payout channel when rewardCategory is cash_payout." },
+        "payoutDestination": { "type": "string", "description": "Private student UPI ID for cash_payout fulfillment (isolated to owner and admin)." },
+        "claimCode": { "type": "string", "description": "Unique redemption, cash tracking, or certificate verification code." },
         "status": { "type": "string", "enum": ["confirmed", "issued"], "description": "Fulfillment status of the claim." },
         "monthKey": { "type": "string", "description": "Month associated with claim or certificate." },
         "claimedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": ["uid", "rewardId", "rewardTitle", "rewardCategory", "pointsCost", "claimCode", "status", "monthKey", "claimedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Immutable in-app student support chat message stored privately under the owning student document.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "description": "Unique support message identifier." },
+        "uid": { "type": "string", "description": "Owning student UID." },
+        "senderRole": { "type": "string", "enum": ["student", "support"], "description": "Whether message was sent by student or support receipt." },
+        "topic": { "type": "string", "description": "Support topic category in Tamil." },
+        "body": { "type": "string", "description": "Message text (1..600 chars)." },
+        "status": { "type": "string", "enum": ["sent", "replied"], "description": "Message delivery/acknowledgment state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["messageId", "uid", "senderRole", "topic", "body", "status", "createdAt"]
+    },
+    "TextbookQuestion": {
+      "title": "TextbookQuestion",
+      "description": "Tamil Nadu State Board (Samacheer Kalvi) Class 6 to 12 textbook multiple-choice question stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "standard": { "type": "integer", "description": "Tamil Nadu school class standard (6 to 12)." },
+        "subject": { "type": "string", "description": "Textbook subject name in Tamil." },
+        "category": { "type": "string", "description": "Display category combining standard and subject." },
+        "difficulty": { "type": "string", "description": "Difficulty label in Tamil." },
+        "prompt": { "type": "string", "description": "Question text in Tamil from Samacheer Kalvi textbook." },
+        "correctAnswer": { "type": "string", "description": "Verified correct answer from Samacheer Kalvi textbook." },
+        "wrongAnswers": { "type": "array", "description": "Exactly 3 plausible wrong answers (distractors) in Tamil." },
+        "options": { "type": "array", "description": "Exactly 4 deterministically shuffled multiple-choice options combining correctAnswer and wrongAnswers." },
+        "correctIndex": { "type": "integer", "description": "Zero-based index of correctAnswer inside options (0..3)." },
+        "explanation": { "type": "string", "description": "Textbook explanation and reference in Tamil." },
+        "visibility": { "type": "string", "enum": ["public_question_bank"], "description": "Explicit public question bank visibility marker." },
+        "createdByUid": { "type": "string", "description": "UID of authenticated student who seeded this document." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "standard",
+        "subject",
+        "category",
+        "difficulty",
+        "prompt",
+        "correctAnswer",
+        "wrongAnswers",
+        "options",
+        "correctIndex",
+        "explanation",
+        "visibility",
+        "createdByUid",
+        "createdAt"
+      ]
+    },
+    "TournamentLobbyEntry": {
+      "title": "TournamentLobbyEntry",
+      "description": "Public non-PII registration record for a student joining the upcoming 8:00 PM IST daily GK tournament lobby.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Registered student UID." },
+        "dateKey": { "type": "string", "description": "ISO date key (YYYY-MM-DD in IST) of the upcoming 8:00 PM tournament." },
+        "studentName": { "type": "string", "description": "Student display name shown in the lobby roster." },
+        "schoolName": { "type": "string", "description": "Student school or college name." },
+        "gradeLevel": { "type": "string", "description": "Student class or grade label." },
+        "verified": { "type": "boolean", "description": "Whether the student profile ID is verified." },
+        "visibility": { "type": "string", "enum": ["public_lobby"], "description": "Explicit public lobby visibility marker." },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "uid",
+        "dateKey",
+        "studentName",
+        "schoolName",
+        "gradeLevel",
+        "verified",
+        "visibility",
+        "joinedAt"
+      ]
+    },
+    "TournamentSettings": {
+      "title": "TournamentSettings",
+      "description": "Live admin-editable configuration for the daily tournament schedule, question count, duration, pass mark, and maintenance pause state.",
+      "type": "object",
+      "properties": {
+        "startHourIst": { "type": "integer", "description": "Daily tournament start hour in IST (0..23, default 20)." },
+        "startMinuteIst": { "type": "integer", "description": "Daily tournament start minute in IST (0..59, default 0)." },
+        "entryWindowMinutes": { "type": "integer", "description": "Entry window duration in minutes (5..60, default 15)." },
+        "totalQuestions": { "type": "integer", "description": "Number of questions per daily tournament (5..50, default 20)." },
+        "timeLimitMinutes": { "type": "integer", "description": "Time limit in minutes per daily tournament (5..30, default 10)." },
+        "passMark": { "type": "number", "description": "Minimum net score required to pass and earn rank-tier points." },
+        "paused": { "type": "boolean", "description": "When true, official daily tournament entry is temporarily paused by admin." },
+        "announcement": { "type": "string", "description": "Optional live banner announcement from admin." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last admin update." }
+      },
+      "required": [
+        "startHourIst",
+        "startMinuteIst",
+        "entryWindowMinutes",
+        "totalQuestions",
+        "timeLimitMinutes",
+        "passMark",
+        "paused",
+        "updatedAt"
+      ]
+    },
+    "RewardCatalogRecord": {
+      "title": "RewardCatalogRecord",
+      "description": "Admin-managed reward item available for redemption in the GK League Reward Store.",
+      "type": "object",
+      "properties": {
+        "rewardId": { "type": "string", "description": "Unique reward catalog identifier matching document ID." },
+        "title": { "type": "string", "description": "Display title of the reward." },
+        "subtitle": { "type": "string", "description": "Short description of the reward." },
+        "category": { "type": "string", "enum": ["gift_card", "tech_accessory", "winner_certificate", "cash_payout"], "description": "Reward category." },
+        "pointsCost": { "type": "integer", "description": "League points required to claim (min 1,000 pts = ₹50 for paid items; 0 for Top-3 certificate)." },
+        "badgeText": { "type": "string", "description": "Highlight badge label shown on card." },
+        "requiresMonthlyTopRank": { "type": "boolean", "description": "Whether claiming requires a Monthly Top 3 ranking." },
+        "active": { "type": "boolean", "description": "Whether item is visible and claimable by students." },
+        "sortOrder": { "type": "integer", "description": "Display sort priority." },
+        "visibility": { "type": "string", "enum": ["public_catalog"], "description": "Public catalog visibility marker." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last edited." }
+      },
+      "required": [
+        "rewardId",
+        "title",
+        "subtitle",
+        "category",
+        "pointsCost",
+        "badgeText",
+        "requiresMonthlyTopRank",
+        "active",
+        "sortOrder",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized co-administrator entry in the Firestore /admins/{uid} registry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the co-administrator." },
+        "email": { "type": "string", "description": "Verified email address of the co-administrator." },
+        "displayName": { "type": "string", "description": "Display name of the co-administrator." },
+        "addedByUid": { "type": "string", "description": "UID of the administrator who granted access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when admin access was granted." }
+      },
+      "required": ["uid", "email", "displayName", "addedByUid", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable audit trail recording every admin student-management, point adjustment, verification, ban, and co-admin action.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "description": "Unique audit log identifier matching document ID." },
+        "actionType": { "type": "string", "enum": ["edit_profile", "adjust_points", "verify_id", "ban_student", "unban_student", "add_admin", "remove_admin", "create_duplicate_user", "bulk_create_duplicates", "delete_duplicate_user", "enroll_duplicate_lobby", "submit_duplicate_score"], "description": "Type of administrative moderation action performed." },
+        "adminUid": { "type": "string", "description": "UID of the administrator who executed the action." },
+        "adminEmail": { "type": "string", "description": "Email address of the administrator who executed the action." },
+        "targetUid": { "type": "string", "description": "UID of the affected student or admin account." },
+        "targetName": { "type": "string", "description": "Display name of the affected account at the time of action." },
+        "summary": { "type": "string", "description": "Human-readable description of the change applied." },
+        "reason": { "type": "string", "description": "Optional reason or note entered by the administrator." },
+        "pointsDelta": { "type": "integer", "description": "Signed point delta applied (0 for non-point actions)." },
+        "previousPoints": { "type": "integer", "description": "Student reward points balance before the action." },
+        "newPoints": { "type": "integer", "description": "Student reward points balance after the action." },
+        "monthlySynced": { "type": "boolean", "description": "Whether monthly_rankings/{monthKey}_{uid} was updated or created in sync." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "logId",
+        "actionType",
+        "adminUid",
+        "adminEmail",
+        "targetUid",
+        "targetName",
+        "summary",
+        "pointsDelta",
+        "previousPoints",
+        "newPoints",
+        "monthlySynced",
+        "createdAt"
+      ]
+    },
+    "ReferralCodeRecord": {
+      "title": "ReferralCodeRecord",
+      "description": "Public-to-signed-in lookup mapping each student's unique uppercase referral code to their UID and display name.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Unique uppercase referral code matching document ID." },
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of the student owning this referral code." },
+        "ownerName": { "type": "string", "description": "Display name of the referring student." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["code", "ownerUid", "ownerName", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Per-referred-student invite record tracking attribution, qualification after first quiz, and atomic +100 pt credit to referrer.",
+      "type": "object",
+      "properties": {
+        "referredUid": { "type": "string", "description": "UID of the newly invited student matching document ID." },
+        "referredName": { "type": "string", "description": "Display name of the invited student." },
+        "referrerUid": { "type": "string", "description": "UID of the student who shared the referral code." },
+        "referrerName": { "type": "string", "description": "Display name of the referring student." },
+        "referralCode": { "type": "string", "description": "Referral code used by the invited student." },
+        "status": { "type": "string", "enum": ["pending", "qualified", "credited"], "description": "Lifecycle state from code applied -> first quiz done -> +100 pts credited." },
+        "rewardPoints": { "type": "integer", "description": "Fixed referral bonus awarded to referrer (always 100)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when referral code was applied." },
+        "qualifiedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when referred student completed their first quiz." },
+        "creditedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when +100 points were atomically credited to referrer." }
+      },
+      "required": [
+        "referredUid",
+        "referredName",
+        "referrerUid",
+        "referrerName",
+        "referralCode",
+        "status",
+        "rewardPoints",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/students/{uid}": {
       "schema": { "$ref": "#/entities/StudentProfile" },
-      "description": "Private student profile and verified ID metadata owned strictly by {uid}."
+      "description": "Private student profile and verified ID metadata owned by {uid} and moderated by authorized admins."
     },
     "/students/{uid}/attempts/{dateKey}": {
       "schema": { "$ref": "#/entities/QuizAttempt" },
@@ -195,11 +457,23 @@
     },
     "/students/{uid}/reward_claims/{claimId}": {
       "schema": { "$ref": "#/entities/RewardClaim" },
-      "description": "Private reward redemption receipts and winner certificates owned strictly by {uid}."
+      "description": "Private reward redemption receipts and winner certificates owned by {uid}, fulfillable by admins."
+    },
+    "/students/{uid}/practice_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/PracticeAttempt" },
+      "description": "Private 10-question, 5-minute Small Practice Tournament participation receipts (+1 pt each) owned strictly by {uid}."
+    },
+    "/students/{uid}/support_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Private in-app Chat Us student support thread owned strictly by {uid}."
+    },
+    "/question_bank/{questionId}": {
+      "schema": { "$ref": "#/entities/TextbookQuestion" },
+      "description": "Tamil Nadu State Board Class 6 to 12 textbook question-and-answer bank managed by admins and read by students."
     },
     "/daily_tournaments/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyTournament" },
-      "description": "Shared immutable daily 50-question GK exam keyed by ISO date."
+      "description": "Shared immutable daily GK exam keyed by ISO date."
     },
     "/tournament_submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/TournamentSubmission" },
@@ -208,6 +482,34 @@
     "/monthly_rankings/{rankingId}": {
       "schema": { "$ref": "#/entities/MonthlyRanking" },
       "description": "Public monthly championship leaderboard entries keyed by {monthKey}_{uid}."
+    },
+    "/tournament_lobby/{registrationId}": {
+      "schema": { "$ref": "#/entities/TournamentLobbyEntry" },
+      "description": "Public non-PII upcoming tournament lobby registrations keyed by {dateKey}_{uid}."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/TournamentSettings" },
+      "description": "Live tournament schedule and rules configuration (tournament_settings) readable by students and editable by admins."
+    },
+    "/reward_catalog/{rewardId}": {
+      "schema": { "$ref": "#/entities/RewardCatalogRecord" },
+      "description": "Live reward store catalog readable by students and managed by admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized co-administrator registry alongside the root owner email."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable append-only audit log of admin moderation actions, profile edits, point adjustments, ID verifications, and bans."
+    },
+    "/referral_codes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeRecord" },
+      "description": "Exact-lookup referral code registry mapping unique student codes to referrer UID and display name."
+    },
+    "/referrals/{referredUid}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "One-per-friend referral record enforcing no self-referral, first-quiz qualification, and atomic +100 point credit to referrer."
     }
   }
 }

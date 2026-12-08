@@ -26,155 +26,62 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+private val FALLBACK_EMAIL_REGEX =
+    Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+
 fun isValidEmailAddress(email: String): Boolean {
     val trimmed = email.trim()
-    return trimmed.length in 5..120 && Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
+    if (trimmed.isEmpty() || trimmed.length > 254) return false
+    return try {
+        Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
+    } catch (_: Exception) {
+        FALLBACK_EMAIL_REGEX.matches(trimmed)
+    }
 }
 
-private fun mapFirebaseAuthError(error: Exception): String {
+private fun mapFirebaseAuthError(error: Exception, isEmailSignIn: Boolean = false): String {
     val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
     val rawMessage = error.message.orEmpty()
-    return when {
-        code == "ERROR_OPERATION_NOT_ALLOWED" ||
-            rawMessage.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
-            rawMessage.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
-            "Firebase Console -> Authentication -> Sign-in method பகுதியில் Email/Password வசதியை இயக்கவும். அல்லது கீழே உள்ள Google உள்நுழைவைப் பயன்படுத்தவும்."
+    if (code == "ERROR_OPERATION_NOT_ALLOWED" || rawMessage.contains("OPERATION_NOT_ALLOWED", ignoreCase = true)) {
+        return "Firebase Console (gen-lang-client-0712811063 → Authentication → Sign-in method) இல் Email/Password உள்நுழைவை இயக்கவும். அதுவரை Google மூலம் உள்நுழையலாம்."
+    }
+    return when (code) {
+        "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND" ->
+            if (isEmailSignIn) {
+                "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. மீண்டும் சரிபார்க்கவும்."
+            } else {
+                "கணக்குத் தகவல் செல்லுபடியாகவில்லை. மீண்டும் முயற்சிக்கவும்."
+            }
 
-        code == "ERROR_INVALID_EMAIL" ->
+        "ERROR_INVALID_EMAIL" ->
             "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."
 
-        code == "ERROR_USER_NOT_FOUND" ||
-            code == "ERROR_WRONG_PASSWORD" ||
-            code == "ERROR_INVALID_CREDENTIAL" ->
-            "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. மீண்டும் சரிபார்க்கவும்."
+        "ERROR_EMAIL_ALREADY_IN_USE" ->
+            "இந்த மின்னஞ்சல் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. 'உள்நுழை' வழியாக முயற்சிக்கவும்."
 
-        code == "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "இந்த மின்னஞ்சல் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழைவுப் பக்கத்திற்குச் செல்லவும்."
-
-        code == "ERROR_WEAK_PASSWORD" ->
+        "ERROR_WEAK_PASSWORD" ->
             "கடவுச்சொல் குறைந்தது 6 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்."
 
-        code == "ERROR_USER_DISABLED" ->
+        "ERROR_USER_DISABLED" ->
             "இந்த மாணவர் கணக்கு தற்காலிகமாக முடக்கப்பட்டுள்ளது."
 
-        code == "ERROR_TOO_MANY_REQUESTS" ->
+        "ERROR_TOO_MANY_REQUESTS" ->
             "அதிக முயற்சிகள் செய்யப்பட்டுள்ளன. சற்று நேரம் கழித்து மீண்டும் முயற்சிக்கவும்."
 
-        code == "ERROR_NETWORK_REQUEST_FAILED" ->
+        "ERROR_NETWORK_REQUEST_FAILED" ->
             "இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்."
+
+        "ERROR_USER_TOKEN_EXPIRED", "ERROR_INVALID_USER_TOKEN" ->
+            "உங்கள் அமர்வு காலாவதியானது. மீண்டும் உள்நுழையவும்."
 
         else -> error.localizedMessage ?: "அங்கீகாரப் பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
     }
 }
 
-fun signInWithEmailPassword(
-    email: String,
-    password: String,
-    onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit,
-    scope: CoroutineScope
-) {
-    val cleanEmail = email.trim()
-    if (!isValidEmailAddress(cleanEmail)) {
-        onAuthError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
-        return
-    }
-    if (password.length < 6) {
-        onAuthError("கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்.")
-        return
-    }
-
-    scope.launch {
-        try {
-            Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
-            onAuthSuccess()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Auth", "Email sign-in failed: ${(e as? FirebaseAuthException)?.errorCode ?: e.javaClass.simpleName}")
-            onAuthError(mapFirebaseAuthError(e))
-        }
-    }
-}
-
-fun registerWithEmailPassword(
-    fullName: String,
-    email: String,
-    password: String,
-    confirmPassword: String,
-    onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit,
-    scope: CoroutineScope
-) {
-    val cleanName = fullName.trim().take(80)
-    val cleanEmail = email.trim()
-
-    if (cleanName.length < 2) {
-        onAuthError("மாணவர் முழுப் பெயரை உள்ளிடவும் (குறைந்தது 2 எழுத்துகள்).")
-        return
-    }
-    if (!isValidEmailAddress(cleanEmail)) {
-        onAuthError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
-        return
-    }
-    if (password.length < 6) {
-        onAuthError("கடவுச்சொல் குறைந்தது 6 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்.")
-        return
-    }
-    if (password != confirmPassword) {
-        onAuthError("கடவுச்சொல் மற்றும் உறுதிப்படுத்தல் கடவுச்சொல் பொருந்தவில்லை.")
-        return
-    }
-
-    scope.launch {
-        try {
-            val result = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-            val user = result.user
-            if (user != null) {
-                try {
-                    val profileUpdates = userProfileChangeRequest {
-                        displayName = cleanName
-                    }
-                    user.updateProfile(profileUpdates).await()
-                } catch (profileErr: Exception) {
-                    Log.w("Auth", "Profile displayName update skipped: ${profileErr.javaClass.simpleName}")
-                }
-            }
-            onAuthSuccess()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Auth", "Email registration failed: ${(e as? FirebaseAuthException)?.errorCode ?: e.javaClass.simpleName}")
-            onAuthError(mapFirebaseAuthError(e))
-        }
-    }
-}
-
-fun sendPasswordReset(
-    email: String,
-    onSuccess: (String) -> Unit,
-    onError: (String) -> Unit,
-    scope: CoroutineScope
-) {
-    val cleanEmail = email.trim()
-    if (!isValidEmailAddress(cleanEmail)) {
-        onError("கடவுச்சொல் மீட்டமைப்பிற்கு சரியான மின்னஞ்சலை முதலில் உள்ளிடவும்.")
-        return
-    }
-
-    scope.launch {
-        try {
-            Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
-            onSuccess("கடவுச்சொல் மீட்டமைப்பு இணைப்பு $cleanEmail முகவரிக்கு அனுப்பப்பட்டது.")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Auth", "Password reset failed: ${(e as? FirebaseAuthException)?.errorCode ?: e.javaClass.simpleName}")
-            onError(mapFirebaseAuthError(e))
-        }
-    }
-}
-
+/**
+ * Silently signs in returning users who previously authorized this app with Google.
+ * Never prompts new users — silently invokes [onUnauthenticated] when no authorized account exists.
+ */
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -214,12 +121,18 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             onUnauthenticated()
         }
     }
 }
 
+/**
+ * Interactive Google Sign-In flow triggered by the user tapping the Sign in with Google button.
+ * Uses strictly one [GetSignInWithGoogleOption] per [GetCredentialRequest].
+ */
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -256,13 +169,233 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "உள்நுழைவு தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்.")
+            onAuthError(mapFirebaseAuthError(e))
         }
     }
 }
 
+/**
+ * Signs in an existing student using Firebase Email/Password authentication.
+ * Never logs passwords; returns unified non-enumerating errors for invalid credentials.
+ */
+fun signInWithEmailAccount(
+    email: String,
+    password: String,
+    onSuccess: (isEmailVerified: Boolean) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val trimmedEmail = email.trim()
+    if (!isValidEmailAddress(trimmedEmail)) {
+        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+        return
+    }
+    if (password.isEmpty()) {
+        onError("உங்கள் கடவுச்சொல்லை உள்ளிடவும்.")
+        return
+    }
+
+    scope.launch {
+        try {
+            val result = Firebase.auth.signInWithEmailAndPassword(trimmedEmail, password).await()
+            val user = result.user
+            if (user != null) {
+                try {
+                    user.reload().await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Use current token state if reload fails transiently
+                }
+                onSuccess(Firebase.auth.currentUser?.isEmailVerified == true)
+            } else {
+                onError("கணக்கு உள்நுழைவு தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Email sign-in failed (${(e as? FirebaseAuthException)?.errorCode})")
+            onError(mapFirebaseAuthError(e, isEmailSignIn = true))
+        }
+    }
+}
+
+/**
+ * Creates a new Firebase Email/Password account, saves the student's display name,
+ * and dispatches the mandatory verification email before handing off to the verification gate.
+ */
+fun signUpWithEmailAccount(
+    displayName: String,
+    email: String,
+    password: String,
+    onSuccess: (email: String, verificationEmailSent: Boolean) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val trimmedName = displayName.trim()
+    val trimmedEmail = email.trim()
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+        onError("மாணவர் பெயர் குறைந்தது 2 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்.")
+        return
+    }
+    if (!isValidEmailAddress(trimmedEmail)) {
+        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+        return
+    }
+    if (password.length < 6) {
+        onError("கடவுச்சொல் குறைந்தது 6 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்.")
+        return
+    }
+
+    scope.launch {
+        try {
+            val result = Firebase.auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+            val user = result.user
+            if (user == null) {
+                onError("புதிய கணக்கு உருவாக்கம் தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்.")
+                return@launch
+            }
+            try {
+                user.updateProfile(
+                    userProfileChangeRequest {
+                        this.displayName = trimmedName
+                    }
+                ).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Auth", "Display name update after sign-up failed: ${e.message}")
+            }
+
+            val verificationSent = try {
+                user.sendEmailVerification().await()
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Auth", "Initial verification email send failed: ${e.message}")
+                false
+            }
+            onSuccess(trimmedEmail, verificationSent)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Email sign-up failed (${(e as? FirebaseAuthException)?.errorCode})")
+            onError(mapFirebaseAuthError(e, isEmailSignIn = false))
+        }
+    }
+}
+
+/**
+ * Sends a Firebase password reset email. Returns a neutral confirmation even if the email
+ * is not registered so account existence cannot be enumerated.
+ */
+fun sendPasswordResetForEmail(
+    email: String,
+    onSuccess: (String) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val trimmedEmail = email.trim()
+    if (!isValidEmailAddress(trimmedEmail)) {
+        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+        return
+    }
+
+    scope.launch {
+        try {
+            Firebase.auth.sendPasswordResetEmail(trimmedEmail).await()
+            onSuccess(
+                "இந்த மின்னஞ்சல் பதிவு செய்யப்பட்டிருந்தால், கடவுச்சொல் மீட்டமைப்பு இணைப்பு $trimmedEmail முகவரிக்கு அனுப்பப்பட்டுள்ளது. Inbox / Spam கோப்புறையைச் சரிபார்க்கவும்."
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+            if (code == "ERROR_USER_NOT_FOUND") {
+                onSuccess(
+                    "இந்த மின்னஞ்சல் பதிவு செய்யப்பட்டிருந்தால், கடவுச்சொல் மீட்டமைப்பு இணைப்பு $trimmedEmail முகவரிக்கு அனுப்பப்பட்டுள்ளது. Inbox / Spam கோப்புறையைச் சரிபார்க்கவும்."
+                )
+            } else {
+                Log.w("Auth", "Password reset request failed ($code)")
+                onError(mapFirebaseAuthError(e, isEmailSignIn = false))
+            }
+        }
+    }
+}
+
+/**
+ * Sends a Firebase email verification link to the currently signed-in user's email address.
+ */
+fun sendVerificationEmailToCurrentUser(
+    onSent: (email: String) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val user = Firebase.auth.currentUser
+    if (user == null) {
+        onError("முதலில் உங்கள் கணக்கில் உள்நுழையவும்.")
+        return
+    }
+    val email = user.email.orEmpty()
+    if (email.isBlank()) {
+        onError("இந்த கணக்கில் மின்னஞ்சல் முகவரி கிடைக்கவில்லை. வேறு கணக்கைத் தேர்ந்தெடுக்கவும்.")
+        return
+    }
+    if (user.isEmailVerified) {
+        onSent(email)
+        return
+    }
+
+    scope.launch {
+        try {
+            user.sendEmailVerification().await()
+            onSent(email)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Failed to send verification email", e)
+            onError(mapFirebaseAuthError(e))
+        }
+    }
+}
+
+/**
+ * Reloads the current Firebase user profile from the server to check the latest
+ * [com.google.firebase.auth.FirebaseUser.isEmailVerified] status.
+ */
+fun reloadCurrentUserEmailVerification(
+    onResult: (isVerified: Boolean, email: String?) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val user = Firebase.auth.currentUser
+    if (user == null) {
+        onError("முதலில் உங்கள் கணக்கில் உள்நுழையவும்.")
+        return
+    }
+
+    scope.launch {
+        try {
+            user.reload().await()
+            val refreshed = Firebase.auth.currentUser
+            onResult(refreshed?.isEmailVerified == true, refreshed?.email)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Failed to reload Firebase user verification status", e)
+            onError(mapFirebaseAuthError(e))
+        }
+    }
+}
+
+/**
+ * Clears Credential Manager state and signs out from Firebase Auth.
+ */
 fun signOutUser(
     credentialManager: CredentialManager,
     scope: CoroutineScope,

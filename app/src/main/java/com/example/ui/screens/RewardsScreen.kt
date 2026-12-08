@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -25,10 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
@@ -40,13 +40,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,75 +55,64 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.ads.BannerAdSlot
-import com.example.ads.RewardedAdController
-import com.example.ads.RewardedAdStatus
 import com.example.data.LeagueTimeUtils
 import com.example.data.MonthlyRanking
+import com.example.data.PrizeValuePolicy
+import com.example.data.ReferralPolicy
 import com.example.data.RewardCatalog
 import com.example.data.RewardCatalogItem
 import com.example.data.RewardCategory
 import com.example.data.RewardClaim
 import com.example.data.StudentProfile
-import com.example.ui.theme.ArenaCobaltDeep
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.PastelGradients
+import com.example.ui.theme.VerifiedEmerald
 import com.example.viewmodel.RewardFeedback
 import com.example.viewmodel.UiState
 
 @Composable
 fun RewardsScreen(
     student: StudentProfile,
-    todayDateKey: String,
     monthlyLeaderboard: List<MonthlyRanking>,
     claimsState: UiState<List<RewardClaim>>,
     claimingRewardId: String?,
     rewardFeedback: RewardFeedback?,
-    rewardedAdController: RewardedAdController,
-    onRewardedAdEarned: () -> Unit,
+    catalogItems: List<RewardCatalogItem> = RewardCatalog.items,
     onClaimReward: (RewardCatalogItem) -> Unit,
+    onClaimCashPayout: (pointsToRedeem: Long, upiId: String, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onOpenReferAndEarn: () -> Unit = {},
     onDismissFeedback: () -> Unit
 ) {
-    val context = LocalContext.current
-    val activity = context as? Activity
-    val adStatus by rewardedAdController.status.collectAsStateWithLifecycle()
-
-    LaunchedEffect(rewardedAdController) {
-        rewardedAdController.preload()
-    }
-
     var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
     var pendingConfirmItem by remember { mutableStateOf<RewardCatalogItem?>(null) }
+    var showCashPayoutDialog by remember { mutableStateOf(false) }
     var showClaimsDialog by remember { mutableStateOf(false) }
     var previewCertificateClaim by remember { mutableStateOf<RewardClaim?>(null) }
-    var adErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val myMonthlyRank = monthlyLeaderboard.indexOfFirst { it.uid == student.uid }
         .takeIf { it >= 0 }
         ?.plus(1)
-    val adsWatchedToday = if (student.adRewardDate == todayDateKey) student.adRewardCountToday else 0L
     val claims = (claimsState as? UiState.Success)?.data.orEmpty()
 
-    val filteredCatalog = remember(selectedFilter) {
-        if (selectedFilter == "ALL") RewardCatalog.items
-        else RewardCatalog.items.filter { it.category.wireValue == selectedFilter }
+    val filteredCatalog = remember(selectedFilter, catalogItems) {
+        if (selectedFilter == "ALL") catalogItems
+        else catalogItems.filter { it.category.wireValue == selectedFilter }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(PastelGradients.ScreenBackdrop),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -145,7 +134,7 @@ fun RewardsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Brush.linearGradient(listOf(ArenaNavyDeep, ArenaCobaltDeep)))
+                            .background(PastelGradients.HeroBanner)
                             .padding(20.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -172,16 +161,88 @@ fun RewardsScreen(
                                 }
                             }
 
-                            Text(
-                                text = "${student.rewardPoints} புள்ளிகள்",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "நீங்கள் ஈட்டிய புள்ளிகளை பரிசு அட்டைகள், தொழில்நுட்ப உபகரணங்கள் மற்றும் சான்றிதழ்களுக்குப் பயன்படுத்தலாம். மாதாந்திர முதல் 3 வெற்றியாளர்களுக்கு இலவச சான்றிதழ்!",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.82f)
-                            )
+                            val rupeeWorth = PrizeValuePolicy.formatRupeeWorth(student.rewardPoints)
+                            val unlockProgress = (student.rewardPoints.toFloat() / PrizeValuePolicy.MIN_REDEEM_POINTS.toFloat())
+                                .coerceIn(0f, 1f)
+                            val pointsRemainingToUnlock = (PrizeValuePolicy.MIN_REDEEM_POINTS - student.rewardPoints)
+                                .coerceAtLeast(0L)
+
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "${student.rewardPoints} புள்ளிகள்",
+                                    style = MaterialTheme.typography.displayMedium,
+                                    color = Color.White
+                                )
+                                Surface(
+                                    color = ChampionshipGold.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "≈ $rupeeWorth மதிப்பு",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "1,000 புள்ளிகள் = ₹50 மதிப்பு",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ChampionshipGold
+                                        )
+                                        Text(
+                                            text = if (pointsRemainingToUnlock == 0L) {
+                                                "திறக்கப்பட்டது ✓"
+                                            } else {
+                                                "${student.rewardPoints} / 1,000"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { unlockProgress },
+                                        color = if (pointsRemainingToUnlock == 0L) VerifiedEmerald else ChampionshipGold,
+                                        trackColor = Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                            .clip(RoundedCornerShape(50))
+                                    )
+                                    Text(
+                                        text = if (pointsRemainingToUnlock == 0L) {
+                                            "குறைந்தபட்சம் 1,000 புள்ளிகளை அடைந்துவிட்டீர்கள் — பரிசு அல்லது பணமாக (UPI) பெறலாம்!"
+                                        } else {
+                                            "பரிசு அல்லது பணம் பெற குறைந்தபட்சம் 1,000 புள்ளிகள் (₹50) தேவை • இன்னும் $pointsRemainingToUnlock புள்ளிகள்"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.86f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -189,9 +250,9 @@ fun RewardsScreen(
 
             // அறிவிப்புப் பட்டை
             item {
-                AnimatedVisibility(visible = rewardFeedback != null || adErrorMessage != null) {
-                    val isError = rewardFeedback?.isError == true || adErrorMessage != null
-                    val message = rewardFeedback?.message ?: adErrorMessage.orEmpty()
+                AnimatedVisibility(visible = rewardFeedback != null) {
+                    val isError = rewardFeedback?.isError == true
+                    val message = rewardFeedback?.message.orEmpty()
                     Surface(
                         color = if (isError) MaterialTheme.colorScheme.errorContainer
                         else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -213,7 +274,6 @@ fun RewardsScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    adErrorMessage = null
                                     onDismissFeedback()
                                 }
                             ) {
@@ -224,16 +284,29 @@ fun RewardsScreen(
                 }
             }
 
-            // விருப்ப விளம்பரப் போனஸ் அட்டை (+25 புள்ளிகள், தினமும் 3 முறை)
+            // பணப் பரிசு (Cash / UPI) அட்டை — குறைந்தபட்சம் 1,000 புள்ளிகள் = ₹50
             item {
+                CashPayoutBannerCard(
+                    currentPoints = student.rewardPoints,
+                    isClaimingCash = claimingRewardId == "cash_payout",
+                    claimingBusy = claimingRewardId != null,
+                    onOpenCashDialog = { showCashPayoutDialog = true }
+                )
+            }
+
+            // நண்பரை அழை & +100 புள்ளிகள் வெல் அட்டை
+            item {
+                val myRefCode = student.referralCode
+                    ?.takeIf { ReferralPolicy.isValidCodeFormat(it) }
+                    ?: ReferralPolicy.codeForUid(student.uid)
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("rewarded_ad_bonus_card")
+                        .testTag("rewards_refer_earn_card")
                 ) {
                     Row(
                         modifier = Modifier
@@ -246,58 +319,45 @@ fun RewardsScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(ArenaNavyDeep),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PlayCircle,
+                                imageVector = Icons.Filled.GroupAdd,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
-                                text = stringResource(R.string.rewards_watch_ad_title),
+                                text = "நண்பரை அழை • +100 புள்ளிகள் (₹5)",
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "கூடுதல் பரிசுப் புள்ளிகள் ($adsWatchedToday/3 இன்று) • தரவரிசையைப் பாதிக்காது",
+                                text = "உங்கள் குறியீடு: $myRefCode • முதல் தேர்வு முடிக்கும் ஒவ்வொரு நண்பருக்கும் +100 புள்ளிகள் (வரம்பற்றது)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Button(
-                            onClick = {
-                                adErrorMessage = null
-                                if (adStatus is RewardedAdStatus.Unavailable) {
-                                    rewardedAdController.preload()
-                                } else {
-                                    rewardedAdController.show(
-                                        activity = activity,
-                                        onRewardEarned = { onRewardedAdEarned() },
-                                        onError = { err -> adErrorMessage = err }
-                                    )
-                                }
-                            },
-                            enabled = adsWatchedToday < 3L && adStatus !is RewardedAdStatus.Loading,
+                            onClick = onOpenReferAndEarn,
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ArenaNavyDeep,
                                 contentColor = Color.White
                             ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("watch_rewarded_ad_button")
+                                .testTag("rewards_open_refer_button")
                         ) {
-                            val label = when {
-                                adsWatchedToday >= 3L -> "முடிந்தது"
-                                adStatus is RewardedAdStatus.Loading -> "ஏற்றுகிறது"
-                                adStatus is RewardedAdStatus.Unavailable -> "மீண்டும்"
-                                else -> "+25 புள்ளி"
-                            }
-                            Text(label, style = MaterialTheme.typography.labelLarge)
+                            Text("பகிர்", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -368,7 +428,10 @@ fun RewardsScreen(
                             modifier = Modifier.testTag("reward_filter_all")
                         )
                     }
-                    items(RewardCategory.entries) { cat ->
+                    val visibleCategories = RewardCategory.entries.filter { cat ->
+                        cat != RewardCategory.CASH_PAYOUT || catalogItems.any { it.category == RewardCategory.CASH_PAYOUT }
+                    }
+                    items(visibleCategories) { cat ->
                         FilterChip(
                             selected = selectedFilter == cat.wireValue,
                             onClick = { selectedFilter = cat.wireValue },
@@ -384,8 +447,15 @@ fun RewardsScreen(
             items(filteredCatalog, key = { it.id }) { item ->
                 val isClaiming = claimingRewardId == item.id
                 val meetsRank = !item.requiresMonthlyTopRank || (myMonthlyRank != null && myMonthlyRank <= 3)
-                val canAfford = student.rewardPoints >= item.pointsCost && meetsRank
+                val isFreeTopRankCert = item.requiresMonthlyTopRank && item.pointsCost == 0L
+                val canAfford = PrizeValuePolicy.isEligibleForRedemption(
+                    currentPoints = student.rewardPoints,
+                    pointsCost = item.pointsCost,
+                    requiresMonthlyTopRank = item.requiresMonthlyTopRank
+                ) && meetsRank
+                val itemRupeeLabel = PrizeValuePolicy.formatRupeeWorth(item.pointsCost)
                 val icon = when (item.category) {
+                    RewardCategory.CASH_PAYOUT -> Icons.Filled.AccountBalanceWallet
                     RewardCategory.GIFT_CARD -> Icons.Filled.CardGiftcard
                     RewardCategory.TECH_ACCESSORY -> Icons.Filled.Headphones
                     RewardCategory.WINNER_CERTIFICATE -> Icons.Filled.WorkspacePremium
@@ -437,7 +507,11 @@ fun RewardsScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (item.pointsCost == 0L) "மாதாந்திர முதல் 3" else "${item.pointsCost} புள்ளிகள்",
+                                    text = if (isFreeTopRankCert) {
+                                        "மாதாந்திர முதல் 3"
+                                    } else {
+                                        "${item.pointsCost} புள்ளி • $itemRupeeLabel"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -453,6 +527,13 @@ fun RewardsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (!isFreeTopRankCert && student.rewardPoints < PrizeValuePolicy.MIN_REDEEM_POINTS) {
+                                Text(
+                                    text = "குறைந்தபட்சம் 1,000 புள்ளிகள் (₹50) தேவை",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
 
                         Button(
@@ -476,7 +557,7 @@ fun RewardsScreen(
                                 )
                             } else {
                                 Text(
-                                    text = if (item.pointsCost == 0L) "வழங்கு" else "பெறுக",
+                                    text = if (isFreeTopRankCert) "வழங்கு" else "பெறுக",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -486,7 +567,6 @@ fun RewardsScreen(
             }
 
             item {
-                BannerAdSlot()
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }
@@ -494,6 +574,7 @@ fun RewardsScreen(
 
     // பரிசு பெறுவதை உறுதிப்படுத்தும் சாளரம்
     pendingConfirmItem?.let { item ->
+        val rupeeValue = PrizeValuePolicy.formatRupeeWorth(item.pointsCost)
         AlertDialog(
             onDismissRequest = { pendingConfirmItem = null },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -501,9 +582,9 @@ fun RewardsScreen(
             text = {
                 Text(
                     text = if (item.pointsCost == 0L) {
-                        "மாணவர் அடையாள எண் ${student.studentIdNumber} உடன் சரிபார்க்கப்பட்ட உங்களின் \"${item.title}\" சான்றிதழைப் பெறவா?"
+                        "உங்களின் \"${item.title}\" சான்றிதழைப் பெறவா?"
                     } else {
-                        "\"${item.title}\" பரிசிற்காக ${item.pointsCost} லீக் புள்ளிகளைப் பயன்படுத்தவா? தனித்துவமான பரிசுக் குறியீடு 'எனது பரிசுகள்' பகுதியில் சேமிக்கப்படும்."
+                        "\"${item.title}\" பரிசிற்காக ${item.pointsCost} லீக் புள்ளிகள் ($rupeeValue மதிப்பு) பயன்படுத்தவா? தனித்துவமான பரிசுக் குறியீடு 'எனது பரிசுகள்' பகுதியில் சேமிக்கப்படும்."
                     }
                 )
             },
@@ -530,6 +611,20 @@ fun RewardsScreen(
         )
     }
 
+    // UPI பணப் பரிசு (Cash Payout) சாளரம்
+    if (showCashPayoutDialog) {
+        CashPayoutRedeemDialog(
+            currentPoints = student.rewardPoints,
+            isSubmitting = claimingRewardId == "cash_payout",
+            onConfirmCashPayout = { pointsToRedeem, upiId ->
+                onClaimCashPayout(pointsToRedeem, upiId) {
+                    showCashPayoutDialog = false
+                }
+            },
+            onDismiss = { showCashPayoutDialog = false }
+        )
+    }
+
     // எனது பரிசுகள் & சான்றிதழ்கள் சாளரம்
     if (showClaimsDialog) {
         AlertDialog(
@@ -539,14 +634,23 @@ fun RewardsScreen(
             text = {
                 if (claims.isEmpty()) {
                     Text(
-                        text = "நீங்கள் இதுவரை எந்தப் பரிசையும் பெறவில்லை. தினசரி போட்டிகள் அல்லது விருப்ப விளம்பரங்கள் மூலம் புள்ளிகள் ஈட்டி முதல் பரிசைப் பெறுங்கள்!",
+                        text = "நீங்கள் இதுவரை எந்தப் பரிசையும் பெறவில்லை. 1,000 புள்ளிகள் (₹50) சேர்த்து பரிசு அல்லது பணப் பரிசு பெறுங்கள்!",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         claims.take(8).forEach { claim ->
-                            val isCert = RewardCategory.fromWire(claim.rewardCategory) == RewardCategory.WINNER_CERTIFICATE
-                            val statusTamil = if (claim.status == "issued") "வழங்கப்பட்டது" else "உறுதிசெய்யப்பட்டது"
+                            val category = RewardCategory.fromWire(claim.rewardCategory)
+                            val isCert = category == RewardCategory.WINNER_CERTIFICATE
+                            val isCash = category == RewardCategory.CASH_PAYOUT
+                            val worthText = PrizeValuePolicy.formatRupees(
+                                claim.cashValueRupees ?: PrizeValuePolicy.pointsToRupees(claim.pointsCost)
+                            )
+                            val statusTamil = if (claim.status == "issued") {
+                                if (isCash) "பணம் அனுப்பப்பட்டது" else "வழங்கப்பட்டது"
+                            } else {
+                                if (isCash) "UPI பரிமாற்றம் நிலுவையில்" else "உறுதிசெய்யப்பட்டது"
+                            }
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -559,10 +663,24 @@ fun RewardsScreen(
                                 ) {
                                     Text(text = claim.rewardTitle, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "குறியீடு: ${claim.claimCode} • $statusTamil",
+                                        text = "${claim.pointsCost} புள்ளி ($worthText) • குறியீடு: ${claim.claimCode}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (isCash && !claim.payoutDestination.isNullOrBlank()) {
+                                        Text(
+                                            text = "UPI: ${claim.payoutDestination} • $statusTamil",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = VerifiedEmerald
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "நிலை: $statusTamil",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     if (isCert) {
                                         TextButton(
                                             onClick = {
@@ -646,7 +764,7 @@ fun RewardsScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "${student.schoolName} • ID ${student.studentIdNumber}",
+                        text = "${student.schoolName} • ${student.gradeLevel}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f),
                         textAlign = TextAlign.Center

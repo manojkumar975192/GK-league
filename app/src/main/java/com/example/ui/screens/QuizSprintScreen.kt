@@ -72,7 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.DailyExamRules
 import com.example.data.LeagueTimeUtils
+import com.example.ui.components.ActiveRoundCountdownTimerBar
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.PastelGradients
 import com.example.viewmodel.QuizSessionState
 
 @Composable
@@ -82,17 +85,44 @@ fun QuizSprintScreen(
     onClearAnswer: (questionIndex: Int) -> Unit,
     onNavigateQuestion: (Int) -> Unit,
     onSubmit: () -> Unit,
+    onQuitAndSubmit: () -> Unit,
+    onRetryPracticeReward: () -> Unit = {},
     onRetryLoad: () -> Unit,
     onClose: () -> Unit,
     onOpenLeaderboard: () -> Unit
 ) {
-    BackHandler(onBack = onClose)
+    val isActiveOfficialExam = !session.practiceMode &&
+        !session.loading &&
+        session.tournament != null &&
+        session.submittedSummary == null
+    val isActivePracticeTournament = session.practiceMode &&
+        !session.loading &&
+        session.tournament != null &&
+        session.submittedSummary == null
+    var showQuitConfirm by remember { mutableStateOf(false) }
+    var showPracticeQuitConfirm by remember { mutableStateOf(false) }
+
+    BackHandler {
+        when {
+            isActiveOfficialExam -> {
+                if (!session.submitting) {
+                    showQuitConfirm = true
+                }
+            }
+            isActivePracticeTournament -> {
+                if (!session.submitting) {
+                    showPracticeQuitConfirm = true
+                }
+            }
+            else -> onClose()
+        }
+    }
 
     // நேரத் தேர்வின் நேர்மையைக் காக்க விளம்பரமில்லா முழுத்திரை அமைப்பு
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(PastelGradients.ScreenBackdrop)
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter
@@ -112,8 +142,8 @@ fun QuizSprintScreen(
                     )
                     Spacer(modifier = Modifier.height(18.dp))
                     Text(
-                        text = if (session.practiceMode) "AI பயிற்சி வினாக்கள் உருவாகின்றன…"
-                        else "இன்றைய 50 வினா தமிழ் GK தேர்வு தயாராகிறது…",
+                        text = if (session.practiceMode) "10 வினா சிறிய பயிற்சிப் போட்டி தயாராகிறது…"
+                        else "இன்றைய 20 வினா தமிழ்நாடு பாடநூல் தேர்வு தயாராகிறது…",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
@@ -121,9 +151,9 @@ fun QuizSprintScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (session.practiceMode) {
-                            "உங்கள் திறனை மேம்படுத்த 6 தமிழ் பயிற்சி வினாக்களை Gemini AI உருவாக்குகிறது."
+                            "10 வினாக்கள் • 5 நிமிடம் • பங்கேற்கும் ஒவ்வொருவருக்கும் +1 பரிசுப் புள்ளி."
                         } else {
-                            "50 வினாக்கள் • 25 நிமிட நேரம் • தேர்ச்சி மதிப்பெண் 35 • தவறான விடைக்கு -0.25 எதிர்மறை மதிப்பெண்."
+                            "வகுப்பு 6–12 சமச்சீர் கல்வி • 20 வினாக்கள் • 10 நிமிடம் • தேர்ச்சி: 12 • தவறான விடை: -0.25."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,6 +214,7 @@ fun QuizSprintScreen(
             session.submittedSummary != null && session.tournament != null -> {
                 QuizResultsAndExplanations(
                     session = session,
+                    onRetryPracticeReward = onRetryPracticeReward,
                     onClose = onClose,
                     onOpenLeaderboard = onOpenLeaderboard
                 )
@@ -196,10 +227,108 @@ fun QuizSprintScreen(
                     onClearAnswer = onClearAnswer,
                     onNavigateQuestion = onNavigateQuestion,
                     onSubmit = onSubmit,
-                    onClose = onClose
+                    onRequestClose = {
+                        when {
+                            isActiveOfficialExam -> {
+                                if (!session.submitting) {
+                                    showQuitConfirm = true
+                                }
+                            }
+                            isActivePracticeTournament -> {
+                                if (!session.submitting) {
+                                    showPracticeQuitConfirm = true
+                                }
+                            }
+                            else -> onClose()
+                        }
+                    }
                 )
             }
         }
+    }
+
+    if (showQuitConfirm && isActiveOfficialExam) {
+        val totalCount = session.tournament?.questions?.size ?: DailyExamRules.TOTAL_QUESTIONS
+        val answeredCount = session.selectedAnswers.size
+        AlertDialog(
+            onDismissRequest = { showQuitConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = "தேர்வை நிறுத்தி வெளியேறவா?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "இப்போது வெளியேறினால் இதுவரை நீங்கள் குறித்த விடைகள் ($answeredCount / $totalCount) தானாகச் சமர்ப்பிக்கப்பட்டு, இன்றைய தேர்வு உடனடியாக முடிவடையும்.\n\nஒரு நாளைக்கு ஒரு முறை மட்டுமே தினசரி தேர்வு எழுத முடியும் — இன்று மீண்டும் எழுத முடியாது."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showQuitConfirm = false
+                        onQuitAndSubmit()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("confirm_quit_end_exam_button")
+                ) {
+                    Text("வெளியேறி சமர்ப்பி")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showQuitConfirm = false },
+                    modifier = Modifier.testTag("cancel_quit_continue_exam_button")
+                ) {
+                    Text("தொடர்ந்து எழுது")
+                }
+            }
+        )
+    }
+
+    if (showPracticeQuitConfirm && isActivePracticeTournament) {
+        AlertDialog(
+            onDismissRequest = { showPracticeQuitConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = "பயிற்சிப் போட்டியிலிருந்து வெளியேறவா?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "இப்போது சமர்ப்பிக்காமல் வெளியேறினால் இந்தப் பயிற்சிப் போட்டியின் +1 பரிசுப் புள்ளி கிடைக்காது."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPracticeQuitConfirm = false
+                        onClose()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("confirm_quit_practice_button")
+                ) {
+                    Text("வெளியேறு")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showPracticeQuitConfirm = false },
+                    modifier = Modifier.testTag("cancel_quit_practice_button")
+                ) {
+                    Text("தொடர்ந்து எழுது")
+                }
+            }
+        )
     }
 }
 
@@ -210,7 +339,7 @@ private fun ActiveQuizSprintContent(
     onClearAnswer: (Int) -> Unit,
     onNavigateQuestion: (Int) -> Unit,
     onSubmit: () -> Unit,
-    onClose: () -> Unit
+    onRequestClose: () -> Unit
 ) {
     val tournament = session.tournament ?: return
     val questions = tournament.questions
@@ -223,8 +352,6 @@ private fun ActiveQuizSprintContent(
     var showQuestionPalette by remember { mutableStateOf(false) }
     var showSubmitConfirm by remember { mutableStateOf(false) }
 
-    val isLowTime = !session.practiceMode && session.remainingMillis < 180_000L
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -232,84 +359,63 @@ private fun ActiveQuizSprintContent(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // மேல் பட்டி: வெளியேறு + தலைப்பு + 25:00 நேரக் கடிகாரம்
+        // மேல் பட்டி: வெளியேறு + தலைப்பு
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
+            IconButton(
+                onClick = onRequestClose,
+                modifier = Modifier.testTag("quiz_close_button")
             ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("quiz_close_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "தேர்விலிருந்து வெளியேறு",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                Column {
-                    Text(
-                        text = if (session.practiceMode) "AI பயிற்சி வினாக்கள்" else "தினசரி நேரத் தேர்வு",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "வினா ${session.currentIndex + 1} / $totalCount • $answeredCount பதிலளித்தவை",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "தேர்விலிருந்து வெளியேறு",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
             }
-
-            Surface(
-                color = if (isLowTime) MaterialTheme.colorScheme.error else ArenaNavyDeep,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.testTag("quiz_stopwatch_chip")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = "மீதமுள்ள நேரம்",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (session.practiceMode) {
-                            LeagueTimeUtils.formatStopwatch(session.elapsedMillis)
-                        } else {
-                            DailyExamRules.formatCountdown(session.remainingMillis)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (session.practiceMode) {
+                        tournament.title.ifBlank { "சிறிய பயிற்சிப் போட்டி (5 நிமிடம்)" }
+                    } else {
+                        "தினசரி 10 நிமிடத் தேர்வு"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "வினா ${session.currentIndex + 1} / $totalCount • $answeredCount பதிலளித்தவை",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
+        // Visual Live Countdown Timer Bar (05:00 Practice Round / 10:00 8:00 PM Exam)
+        ActiveRoundCountdownTimerBar(
+            remainingMillis = session.remainingMillis,
+            totalDurationMillis = session.timeLimitMillis,
+            isPracticeMode = session.practiceMode,
+            modifier = Modifier.fillMaxWidth()
+        )
+
         LinearProgressIndicator(
             progress = { progress },
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = ArenaNavyDeep,
+            trackColor = MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(50))
         )
 
-        // எதிர்மறை மதிப்பெண் & தேர்ச்சி விதிமுறைப் பட்டை
+        // High-Contrast Marking & Rule Strip
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = Color.White,
+            border = BorderStroke(1.dp, ArenaNavyDeep),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -321,65 +427,67 @@ private fun ActiveQuizSprintContent(
                 Icon(
                     imageVector = Icons.Filled.Rule,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = ArenaNavyDeep,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = if (session.practiceMode) {
-                        "AI பயிற்சி — எதிர்மறை மதிப்பெண் இல்லை • சுதந்திரமாகக் கற்றுக்கொள்ளுங்கள்!"
+                        "சிறிய பயிற்சிப் போட்டி • 10 வினா • 5 நிமிடம் • பங்கேற்புப் பரிசு: +1 புள்ளி"
                     } else {
-                        "சரி: +1 • தவறு: -0.25 • தவிர்த்தல்: 0 • தேர்ச்சி மதிப்பெண்: 35 / $totalCount"
+                        "சரி: +1 • தவறு: -0.25 • தவிர்த்தல்: 0 • தேர்ச்சி: 12 / $totalCount"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.Medium,
+                    color = ArenaNavyDeep
                 )
             }
         }
 
-        // வினா எண் பட்டியல் (1-50) & முன்கூட்டிய சமர்ப்பிப்பு
-        if (!session.practiceMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        // வினா எண் பட்டியல் (1-20 / 1-10) & முன்கூட்டிய சமர்ப்பிப்பு
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = { showQuestionPalette = true },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .testTag("quiz_palette_button")
             ) {
-                OutlinedButton(
-                    onClick = { showQuestionPalette = true },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .testTag("quiz_palette_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.GridView,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "வினா பட்டியல் ($answeredCount/$totalCount)",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                OutlinedButton(
-                    onClick = { showSubmitConfirm = true },
-                    enabled = !session.submitting,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 42.dp)
-                        .testTag("quiz_early_submit_button")
-                ) {
-                    Text(
-                        text = "சமர்ப்பி",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.GridView,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "வினா பட்டியல் ($answeredCount/$totalCount)",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    if (session.practiceMode) onSubmit()
+                    else showSubmitConfirm = true
+                },
+                enabled = !session.submitting,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .heightIn(min = 42.dp)
+                    .testTag("quiz_early_submit_button")
+            ) {
+                Text(
+                    text = "சமர்ப்பி",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -417,46 +525,48 @@ private fun ActiveQuizSprintContent(
             }
 
             Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, ArenaNavyDeep),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quiz_question_card")
             ) {
                 Text(
                     text = "${session.currentIndex + 1}. ${currentQuestion.prompt}",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(18.dp)
+                    fontWeight = FontWeight.Bold,
+                    color = ArenaNavyDeep,
+                    modifier = Modifier.padding(20.dp)
                 )
             }
 
             val selectedIdx = session.selectedAnswers[session.currentIndex]
-            val optionLetters = listOf("அ", "ஆ", "இ", "ஈ")
+            val optionLetters = listOf("A", "B", "C", "D")
 
             currentQuestion.options.forEachIndexed { optIdx, optionText ->
                 val isSelected = selectedIdx == optIdx
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainer
-                    else MaterialTheme.colorScheme.surface,
+                    targetValue = if (isSelected) ArenaNavyDeep else Color.White,
                     animationSpec = spring(),
                     label = "optionBg"
                 )
                 val borderColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant,
+                    targetValue = if (isSelected) ArenaNavyDeep else MaterialTheme.colorScheme.outline,
                     animationSpec = spring(),
                     label = "optionBorder"
                 )
+                val optionTextColor = if (isSelected) Color.White else ArenaNavyDeep
 
                 Surface(
                     onClick = { onSelectAnswer(session.currentIndex, optIdx) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = bgColor,
-                    border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+                    border = BorderStroke(if (isSelected) 2.dp else 1.2.dp, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = 58.dp)
                         .testTag("quiz_option_$optIdx")
                 ) {
                     Row(
@@ -467,9 +577,7 @@ private fun ActiveQuizSprintContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            color = if (isSelected) ArenaNavyDeep
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = if (isSelected) Color.White else ArenaNavyDeep,
                             shape = CircleShape,
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -477,18 +585,26 @@ private fun ActiveQuizSprintContent(
                                 Text(
                                     text = optionLetters.getOrElse(optIdx) { "${optIdx + 1}" },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) Color.White
-                                    else MaterialTheme.colorScheme.onSurface
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) ArenaNavyDeep else Color.White
                                 )
                             }
                         }
                         Text(
                             text = optionText,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = optionTextColor,
                             modifier = Modifier.weight(1f)
                         )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "தேர்ந்தெடுக்கப்பட்டது",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -604,7 +720,7 @@ private fun ActiveQuizSprintContent(
         }
     }
 
-    // 50 வினா எண் பட்டியல் சாளரம்
+    // வினா எண் பட்டியல் சாளரம்
     if (showQuestionPalette) {
         AlertDialog(
             onDismissRequest = { showQuestionPalette = false },
@@ -678,7 +794,7 @@ private fun ActiveQuizSprintContent(
                 Text(
                     text = "பதிலளித்த வினாக்கள்: $answeredCount / $totalCount\n" +
                         "தவிர்த்த வினாக்கள்: $skippedCount (0 மதிப்பெண்)\n\n" +
-                        "சரி: +1 • தவறு: -0.25 • தேர்ச்சி: 35 மதிப்பெண். சமர்ப்பித்த பின் விடைகளை மாற்ற முடியாது."
+                        "சரி: +1 • தவறு: -0.25 • தேர்ச்சி: 12 மதிப்பெண். சமர்ப்பித்த பின் விடைகளை மாற்ற முடியாது."
                 )
             },
             confirmButton = {
@@ -708,6 +824,7 @@ private fun ActiveQuizSprintContent(
 @Composable
 private fun QuizResultsAndExplanations(
     session: QuizSessionState,
+    onRetryPracticeReward: () -> Unit,
     onClose: () -> Unit,
     onOpenLeaderboard: () -> Unit
 ) {
@@ -725,7 +842,7 @@ private fun QuizResultsAndExplanations(
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = ArenaNavyDeep),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("quiz_results_summary_card")
@@ -733,6 +850,7 @@ private fun QuizResultsAndExplanations(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(PastelGradients.HeroBanner)
                         .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -740,7 +858,7 @@ private fun QuizResultsAndExplanations(
                     Icon(
                         imageVector = Icons.Filled.EmojiEvents,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ChampionshipGold,
                         modifier = Modifier.size(44.dp)
                     )
 
@@ -750,20 +868,38 @@ private fun QuizResultsAndExplanations(
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                text = if (summary.passed) "தேர்ச்சி (PASS • ≥ 35)"
-                                else "தோல்வி (FAIL • தேர்ச்சி: 35)",
+                                text = if (summary.passed) "தேர்ச்சி (PASS • ≥ 12)"
+                                else "தோல்வி (FAIL • தேர்ச்சி: 12)",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = if (summary.passed) ArenaNavyDeep else Color.White,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                             )
                         }
+                    } else if (summary.pointsEarned > 0L) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiary,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("practice_reward_earned_badge")
+                        ) {
+                            Text(
+                                text = "+${summary.pointsEarned} பரிசுப் புள்ளி சேர்க்கப்பட்டது!",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                            )
+                        }
                     }
 
                     Text(
-                        text = if (session.practiceMode) "பயிற்சி நிறைவடைந்தது!"
-                        else if (summary.timedOut) "நேரம் முடிந்து தேர்வு பதிவானது!"
-                        else "தினசரி தேர்வு பதிவானது!",
+                        text = when {
+                            session.practiceMode && summary.timedOut -> "நேரம் முடிந்து பயிற்சிப் போட்டி பதிவானது!"
+                            session.practiceMode -> "சிறிய பயிற்சிப் போட்டி நிறைவடைந்தது!"
+                            summary.endedEarlyByQuit -> "தேர்வு இடைநிறுத்தப்பட்டு பதிவானது!"
+                            summary.timedOut -> "நேரம் முடிந்து தேர்வு பதிவானது!"
+                            else -> "தினசரி தேர்வு பதிவானது!"
+                        },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         textAlign = TextAlign.Center
@@ -844,6 +980,49 @@ private fun QuizResultsAndExplanations(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
+                            }
+                        } else if (summary.pointsEarned > 0L) {
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "பங்கேற்புப் பரிசு: +${summary.pointsEarned} புள்ளி",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ArenaNavyDeep,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (session.practiceMode && summary.rewardCreditError != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = summary.rewardCreditError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = onRetryPracticeReward,
+                                    enabled = !session.submitting,
+                                    modifier = Modifier.testTag("retry_practice_reward_button")
+                                ) {
+                                    Text(
+                                        if (session.submitting) "பதிவாகிறது…" else "மீண்டும் +1 புள்ளி பெறுக"
+                                    )
+                                }
                             }
                         }
                     }

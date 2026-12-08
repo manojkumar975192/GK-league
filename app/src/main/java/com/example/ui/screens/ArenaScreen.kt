@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,64 +29,151 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.R
-import com.example.ads.BannerAdSlot
+import com.example.ads.DebugTestRewardedAdDialog
+import com.example.ads.RewardedAdController
+import com.example.ads.RewardedAdStatus
 import com.example.data.DailyExamRules
 import com.example.data.LeagueTimeUtils
+import com.example.data.PracticeTournamentRules
 import com.example.data.QuizAttempt
-import com.example.data.RewardCatalog
 import com.example.data.StudentProfile
+import com.example.data.TamilNaduTextbookData
+import com.example.data.TournamentScheduleEngine
+import com.example.data.TournamentScheduleState
 import com.example.data.TournamentSubmission
+import com.example.data.TournamentWindowPhase
+import com.example.ui.components.PracticeRoundTimerPreview
+import com.example.ui.components.TournamentCountdownTimerPanel
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.PastelGradients
+
+private sealed interface PendingPracticeRequest {
+    val title: String
+
+    data object Mixed : PendingPracticeRequest {
+        override val title: String = "சிறிய பயிற்சிப் போட்டி • சமச்சீர் (6–12)"
+    }
+
+    data class Standard(val standard: Int) : PendingPracticeRequest {
+        override val title: String = "வகுப்பு $standard சிறிய பயிற்சிப் போட்டி"
+    }
+
+    data class Subject(val subject: String) : PendingPracticeRequest {
+        override val title: String = "$subject சிறிய பயிற்சிப் போட்டி"
+    }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
 
 @Composable
 fun ArenaScreen(
     student: StudentProfile,
     todayDateKey: String,
+    scheduleState: TournamentScheduleState,
     todayAttempt: QuizAttempt?,
     dailyLeaderboard: List<TournamentSubmission>,
+    lobbyParticipantCount: Int = 0,
+    rewardedAdController: RewardedAdController,
+    abandonedExamNotice: String? = null,
+    scheduleNotice: String? = null,
+    recoveringAbandonedExam: Boolean = false,
+    onDismissAbandonedNotice: () -> Unit = {},
+    onDismissScheduleNotice: () -> Unit = {},
     onStartDailyTournament: () -> Unit,
     onReviewDailyResults: () -> Unit,
-    onStartPracticeCategory: (String) -> Unit,
+    onOpenTournamentLobby: () -> Unit,
+    onStartPracticeMixed: () -> Unit,
+    onStartPracticeStandard: (Int) -> Unit,
+    onStartPracticeSubject: (String) -> Unit,
     onOpenLeaderboard: () -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findHostActivity() }
+    val adStatus by rewardedAdController.status.collectAsStateWithLifecycle()
+
+    var pendingPractice by remember { mutableStateOf<PendingPracticeRequest?>(null) }
+    var practiceAdError by remember { mutableStateOf<String?>(null) }
+    var showDebugTestAd by remember { mutableStateOf(false) }
+
     val myRank = dailyLeaderboard.indexOfFirst { it.uid == student.uid }
         .takeIf { it >= 0 }
         ?.plus(1)
+    val hasCompletedOfficialToday = todayAttempt != null
+    val isPracticeAvailable = scheduleState.isPracticeAvailable(hasCompletedOfficialToday)
+    val scheduleCountdownText = TournamentScheduleEngine.formatCountdownHms(scheduleState.millisUntilTransition)
+
+    fun requestPracticeUnlock(request: PendingPracticeRequest) {
+        if (!isPracticeAvailable) return
+        practiceAdError = null
+        showDebugTestAd = false
+        pendingPractice = request
+        when (adStatus) {
+            is RewardedAdStatus.Ready -> Unit
+            is RewardedAdStatus.Unavailable -> rewardedAdController.preload(force = true)
+            is RewardedAdStatus.Loading -> rewardedAdController.preload(force = false)
+        }
+    }
+
+    fun launchUnlockedPractice(request: PendingPracticeRequest) {
+        when (request) {
+            PendingPracticeRequest.Mixed -> onStartPracticeMixed()
+            is PendingPracticeRequest.Standard -> onStartPracticeStandard(request.standard)
+            is PendingPracticeRequest.Subject -> onStartPracticeSubject(request.subject)
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(PastelGradients.ScreenBackdrop),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -93,7 +183,7 @@ fun ArenaScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top Verified Student Header
+            // Top Student Header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -101,26 +191,15 @@ fun ArenaScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "வணக்கம், ${student.displayName.substringBefore(" ")}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.Verified,
-                                contentDescription = "சரிபார்க்கப்பட்ட மாணவர்",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
                         Text(
-                            text = "${student.schoolName} • ID ${student.studentIdNumber}",
+                            text = "வணக்கம், ${student.displayName.substringBefore(" ")}",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${student.schoolName} • ${student.gradeLevel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -141,7 +220,7 @@ fun ArenaScreen(
                             Icon(
                                 imageVector = Icons.Filled.EmojiEvents,
                                 contentDescription = "புள்ளிகள்",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = ChampionshipGold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -154,8 +233,122 @@ fun ArenaScreen(
                 }
             }
 
-            // Hero Daily Test Card (50 Questions • 25 Mins • Negative Marking • Pass 35)
+            // Notice banner when a previously closed/abandoned daily exam was auto-submitted
+            if (abandonedExamNotice != null) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("arena_abandoned_exam_notice")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = abandonedExamNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontWeight = FontWeight.Medium
+                            )
+                            OutlinedButton(
+                                onClick = onDismissAbandonedNotice,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                modifier = Modifier.align(Alignment.End)
+                            ) {
+                                Text("சரி", color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Schedule Notice Banner when student taps official tournament outside 8:00–8:15 PM IST
+            if (scheduleNotice != null) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("arena_schedule_notice")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = scheduleNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Medium
+                            )
+                            OutlinedButton(
+                                onClick = onDismissScheduleNotice,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                                modifier = Modifier.align(Alignment.End)
+                            ) {
+                                Text("சரி", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live Admin Announcement Banner (when configured in Admin Console)
+            val liveAnnouncement = scheduleState.settings.announcement?.trim().orEmpty()
+            if (liveAnnouncement.isNotEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("arena_admin_announcement_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "அறிவிப்பு • Announcement",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = liveAnnouncement,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Hero Daily Test Card (Live Admin Schedule • 20 Questions • 10 Mins • Pass 12)
             item {
+                val liveSettings = scheduleState.settings
+                val startTimeLabel = liveSettings.formattedStartTimeIst()
+                val windowRangeLabel = liveSettings.formattedWindowRangeIst()
+
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = ArenaNavyDeep),
@@ -169,22 +362,12 @@ fun ArenaScreen(
                             painter = painterResource(id = R.drawable.img_arena_hero_bw),
                             contentDescription = "தினசரி தமிழ் GK தேர்வு",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(274.dp)
+                            modifier = Modifier.matchParentSize()
                         )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(274.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            ArenaNavyDeep.copy(alpha = 0.45f),
-                                            ArenaNavyDeep.copy(alpha = 0.95f)
-                                        )
-                                    )
-                                )
+                                .matchParentSize()
+                                .background(PastelGradients.HeroPhotoScrim)
                         )
                         Column(
                             modifier = Modifier
@@ -197,14 +380,33 @@ fun ArenaScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val badgeBg = when {
+                                    liveSettings.paused -> MaterialTheme.colorScheme.error
+                                    scheduleState.phase == TournamentWindowPhase.LIVE_OPEN -> MaterialTheme.colorScheme.tertiary
+                                    scheduleState.phase == TournamentWindowPhase.UPCOMING_TODAY -> MaterialTheme.colorScheme.secondary
+                                    else -> Color.White.copy(alpha = 0.22f)
+                                }
+                                val badgeFg = when {
+                                    liveSettings.paused -> MaterialTheme.colorScheme.onError
+                                    scheduleState.phase == TournamentWindowPhase.LIVE_OPEN -> MaterialTheme.colorScheme.onTertiary
+                                    scheduleState.phase == TournamentWindowPhase.UPCOMING_TODAY -> MaterialTheme.colorScheme.onSecondary
+                                    else -> Color.White
+                                }
+                                val badgeText = when {
+                                    liveSettings.paused -> "தற்காலிகமாக நிறுத்தப்பட்டது"
+                                    scheduleState.phase == TournamentWindowPhase.LIVE_OPEN -> "நேரலை • $windowRangeLabel"
+                                    scheduleState.phase == TournamentWindowPhase.UPCOMING_TODAY -> "தினமும் $windowRangeLabel"
+                                    else -> "இன்றைய நுழைவு முடிந்தது"
+                                }
                                 Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(50)
+                                    color = badgeBg,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.testTag("arena_schedule_badge")
                                 ) {
                                     Text(
-                                        text = "தினசரி தேர்வு • $todayDateKey",
+                                        text = badgeText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ArenaNavyDeep,
+                                        color = badgeFg,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
@@ -214,7 +416,7 @@ fun ArenaScreen(
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = "${dailyLeaderboard.size} பேர் எழுதினர்",
+                                        text = "$todayDateKey • ${dailyLeaderboard.size} பேர்",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -223,17 +425,23 @@ fun ArenaScreen(
                             }
 
                             Text(
-                                text = "இன்றைய 50 வினா நேரத் தேர்வு",
+                                text = "தினசரி ${liveSettings.totalQuestions} வினா தேர்வு ($startTimeLabel)",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
                             Text(
-                                text = "50 வினாக்கள் • 25 நிமிடம் • தேர்ச்சி மதிப்பெண்: 35 • தவறான விடைக்கு -0.25 எதிர்மறை மதிப்பெண்",
+                                text = "${liveSettings.totalQuestions} வினாக்கள் • ${liveSettings.timeLimitMinutes} நிமிடம் • தேர்ச்சி: ${DailyExamRules.formatScore(liveSettings.passMark)} • தவறு: -0.25 • ஒரு நாளைக்கு ஒரு தேர்வு",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.9f)
                             )
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            // Visual Countdown Timer Panel
+                            TournamentCountdownTimerPanel(
+                                scheduleState = scheduleState,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             if (todayAttempt != null) {
                                 val attemptPassed = todayAttempt.passed || DailyExamRules.isPassed(todayAttempt.score)
@@ -285,9 +493,10 @@ fun ArenaScreen(
                                         Text("விடைகள்", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
-                            } else {
+                            } else if (scheduleState.isOfficialEntryOpen && !liveSettings.paused) {
                                 Button(
                                     onClick = onStartDailyTournament,
+                                    enabled = !recoveringAbandonedExam,
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color.White,
@@ -301,11 +510,190 @@ fun ArenaScreen(
                                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = stringResource(R.string.arena_start_tournament),
+                                        text = if (recoveringAbandonedExam) "முந்தைய தேர்வு பதிவாகிறது…"
+                                        else stringResource(R.string.arena_start_tournament),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = onStartDailyTournament,
+                                    enabled = false,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        disabledContainerColor = Color.White.copy(alpha = 0.22f),
+                                        disabledContentColor = Color.White.copy(alpha = 0.9f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 54.dp)
+                                        .testTag("start_daily_tournament_button")
+                                ) {
+                                    Icon(Icons.Filled.LockClock, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = when {
+                                            liveSettings.paused -> "போட்டி நிர்வாகியால் நிறுத்தப்பட்டுள்ளது"
+                                            scheduleState.phase == TournamentWindowPhase.UPCOMING_TODAY ->
+                                                "$startTimeLabel-க்கு திறக்கும் ($scheduleCountdownText)"
+                                            else ->
+                                                "இன்றைய தேர்வு முடிந்தது • நாளை $startTimeLabel"
+                                        },
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
                             }
+
+                            // 1-Tap Entry to 8:00 PM Tournament Lobby (Participants + Join Countdown)
+                            OutlinedButton(
+                                onClick = onOpenTournamentLobby,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_tournament_lobby_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = ChampionshipGold,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (lobbyParticipantCount > 0) {
+                                        "${stringResource(R.string.arena_open_lobby_cta)} ($lobbyParticipantCount பேர்)"
+                                    } else {
+                                        stringResource(R.string.arena_open_lobby_cta)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Small Practice Tournament Spotlight Card (Open during remaining time • Ad-Gated • 10Q • 5m • +1 pt)
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        width = if (isPracticeAvailable) 1.5.dp else 1.dp,
+                        color = if (isPracticeAvailable) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("practice_tournament_hero_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isPracticeAvailable) Modifier.background(PastelGradients.MintAccentWash)
+                                else Modifier
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = if (isPracticeAvailable) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = if (isPracticeAvailable) {
+                                        "இப்போது திறந்துள்ளது • விளம்பரத்துடன்"
+                                    } else {
+                                        "இரவு 8 மணி நேரலை முடிந்த பின் திறக்கும்"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPracticeAvailable) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = ArenaNavyDeep,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "+${PracticeTournamentRules.PARTICIPATION_REWARD_POINTS} புள்ளி / போட்டி",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "சிறிய பயிற்சிப் போட்டி (10 வினா • 5 நிமிடம்)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isPracticeAvailable) {
+                                "மற்ற நேரங்களில் எப்போது வேண்டுமானாலும் விளம்பரம் பார்த்து 10 வினா (5 நிமிடம்) சிறிய பயிற்சிப் போட்டியில் பங்கேற்கலாம் — முடிக்கும் ஒவ்வொருவருக்கும் +1 பரிசுப் புள்ளி!"
+                            } else {
+                                "இப்போது இரவு 8:00 – 8:15 PM IST தினசரி 20 வினா தேர்வு நேரலையில் உள்ளது! அதை முடித்த உடனேயே சிறிய பயிற்சிப் போட்டி திறக்கும்."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // Visual 5-Minute Practice Round Countdown / Ready Dial
+                        PracticeRoundTimerPreview(
+                            isPracticeAvailable = isPracticeAvailable,
+                            millisUntilPracticeUnlock = scheduleState.millisUntilTransition,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Button(
+                            onClick = { requestPracticeUnlock(PendingPracticeRequest.Mixed) },
+                            enabled = isPracticeAvailable,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                contentColor = MaterialTheme.colorScheme.onTertiary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("start_mixed_practice_tournament_button")
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isPracticeAvailable) {
+                                    "விளம்பரம் பார்த்து பயிற்சிப் போட்டி தொடங்கு (+1 புள்ளி)"
+                                } else {
+                                    "முதலில் இரவு 8 மணி தினசரி தேர்வில் பங்கேற்கவும்"
+                                },
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }
@@ -353,7 +741,7 @@ fun ArenaScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "50 வினா • 25 நிமிடம் • தேர்ச்சி: 35 • தவறான விடை: -0.25",
+                                    text = "20 வினா • 10 நிமிடம் • தேர்ச்சி: 12 • தவறான விடை: -0.25",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -364,7 +752,7 @@ fun ArenaScreen(
                         RewardTierRow(rankLabel = "இடம் 11 – 20 (தேர்ச்சி)", pointsLabel = "20 புள்ளிகள்")
                         RewardTierRow(rankLabel = "இடம் 21 – 30 (தேர்ச்சி)", pointsLabel = "10 புள்ளிகள்")
                         RewardTierRow(rankLabel = "பிற தேர்ச்சியாளர்கள் (31+)", pointsLabel = "5 புள்ளிகள்")
-                        RewardTierRow(rankLabel = "தோல்வி (35-க்கு கீழ்)", pointsLabel = "0 புள்ளிகள்", isFail = true)
+                        RewardTierRow(rankLabel = "தோல்வி (12-க்கு கீழ்)", pointsLabel = "0 புள்ளிகள்", isFail = true)
                     }
                 }
             }
@@ -433,7 +821,7 @@ fun ArenaScreen(
 
                         if (dailyLeaderboard.isEmpty()) {
                             Text(
-                                text = "இன்று இன்னும் யாரும் சமர்ப்பிக்கவில்லை — 35+ மதிப்பெண் எடுத்து முதல் 10 இடத்தில் 50 புள்ளிகள் வெல்லுங்கள்!",
+                                text = "இன்று இன்னும் யாரும் சமர்ப்பிக்கவில்லை — 12+ மதிப்பெண் எடுத்து முதல் 10 இடத்தில் 50 புள்ளிகள் வெல்லுங்கள்!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -492,7 +880,7 @@ fun ArenaScreen(
                 }
             }
 
-            // AI Practice Sprints Section
+            // Tamil Nadu Samacheer Kalvi Class 6–12 Ad-Gated Small Practice Tournaments (10Q • 5m • +1 pt)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -511,51 +899,89 @@ fun ArenaScreen(
                         )
                     }
                     Text(
-                        text = "புதிய Gemini AI தமிழ் வினாக்களுடன் எந்த நேரமும் பயிற்சி செய்யுங்கள் (எதிர்மறை மதிப்பெண் இல்லை).",
+                        text = "வகுப்பு 6 முதல் 12 பாடநூல் சிறிய பயிற்சிப் போட்டிகள் — ஒவ்வொரு போட்டியும் விளம்பரத்துடன் திறக்கும் • 10 வினாக்கள் • 5 நிமிடம் • +1 புள்ளி.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        itemsIndexed(RewardCatalog.practiceCategories) { idx, category ->
+                        itemsIndexed(TamilNaduTextbookData.STANDARDS) { _, std ->
                             Card(
-                                onClick = { onStartPracticeCategory(category) },
+                                onClick = { requestPracticeUnlock(PendingPracticeRequest.Standard(std)) },
+                                enabled = isPracticeAvailable,
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (isPracticeAvailable) ArenaNavyDeep else MaterialTheme.colorScheme.outlineVariant
                                 ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
-                                    .width(184.dp)
-                                    .testTag("practice_card_$idx")
+                                    .width(156.dp)
+                                    .testTag("practice_standard_card_$std")
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Surface(
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = ArenaNavyDeep,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
-                                            text = "6 வினா • AI பயிற்சி",
+                                            text = "10 வினா • 5 நிமிடம்",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                     Text(
-                                        text = category,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2
+                                        text = "வகுப்பு $std",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ArenaNavyDeep
                                     )
                                     Text(
-                                        text = "தொடங்குக →",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
+                                        text = if (isPracticeAvailable) "விளம்பரம் • +1 புள்ளி →" else "8:15 PM-க்கு பின் திறக்கும்",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isPracticeAvailable) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(TamilNaduTextbookData.SUBJECTS) { idx, subject ->
+                            Card(
+                                onClick = { requestPracticeUnlock(PendingPracticeRequest.Subject(subject)) },
+                                enabled = isPracticeAvailable,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                modifier = Modifier
+                                    .width(172.dp)
+                                    .testTag("practice_card_$idx")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = subject,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isPracticeAvailable) "10 வினா • 5 நிமிடம் • +1 புள்ளி →" else "8:15 PM-க்கு பின் திறக்கும்",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -564,12 +990,183 @@ fun ArenaScreen(
                 }
             }
 
-            // Student-Safe Banner Ad Slot
             item {
-                BannerAdSlot()
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }
+    }
+
+    // Strict Rewarded Ad Unlock Dialog for every Small Practice Tournament
+    val activeRequest = pendingPractice
+    if (activeRequest != null && showDebugTestAd && BuildConfig.DEBUG) {
+        DebugTestRewardedAdDialog(
+            onRewardEarned = {
+                val unlocked = activeRequest
+                showDebugTestAd = false
+                pendingPractice = null
+                practiceAdError = null
+                launchUnlockedPractice(unlocked)
+            },
+            onDismissedWithoutReward = {
+                showDebugTestAd = false
+                practiceAdError = "பயிற்சிப் போட்டியைத் திறக்க முழு விளம்பரத்தையும் பார்க்க வேண்டும்."
+            }
+        )
+    } else if (activeRequest != null) {
+        AlertDialog(
+            onDismissRequest = {
+                pendingPractice = null
+                practiceAdError = null
+                showDebugTestAd = false
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = activeRequest.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "10 வினாக்கள் • 5 நிமிடம் • +1 பரிசுப் புள்ளி",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "இந்த சிறிய பயிற்சிப் போட்டியைத் திறக்க முழு விளம்பரத்தைப் பார்க்கவும். போட்டியை முடிக்கும் ஒவ்வொரு பங்கேற்பாளருக்கும் +1 பரிசுப் புள்ளி வழங்கப்படும் (வரம்பற்ற வாய்ப்பு).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (adStatus is RewardedAdStatus.Loading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "விளம்பரம் தயாராகிறது…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (adStatus is RewardedAdStatus.Unavailable) {
+                        Text(
+                            text = (adStatus as RewardedAdStatus.Unavailable).reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (BuildConfig.DEBUG && adStatus !is RewardedAdStatus.Ready) {
+                        OutlinedButton(
+                            onClick = {
+                                practiceAdError = null
+                                showDebugTestAd = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("open_debug_test_rewarded_ad_button")
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("சோதனை விளம்பரம் இயக்கு (Debug Test Ad)")
+                        }
+                    }
+                    if (practiceAdError != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = practiceAdError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when (adStatus) {
+                    is RewardedAdStatus.Ready -> {
+                        Button(
+                            onClick = {
+                                practiceAdError = null
+                                rewardedAdController.show(
+                                    activity = activity,
+                                    onRewardEarned = {
+                                        val unlocked = activeRequest
+                                        pendingPractice = null
+                                        practiceAdError = null
+                                        launchUnlockedPractice(unlocked)
+                                    },
+                                    onError = { errMsg ->
+                                        practiceAdError = errMsg
+                                    },
+                                    onDismissedWithoutReward = {
+                                        practiceAdError =
+                                            "பயிற்சிப் போட்டியைத் திறக்க முழு விளம்பரத்தையும் பார்க்க வேண்டும்."
+                                    }
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                contentColor = MaterialTheme.colorScheme.onTertiary
+                            ),
+                            modifier = Modifier.testTag("confirm_watch_ad_unlock_practice_button")
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("விளம்பரம் பார்த்து திற")
+                        }
+                    }
+
+                    is RewardedAdStatus.Loading -> {
+                        Button(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.testTag("loading_practice_ad_button")
+                        ) {
+                            Text("விளம்பரம் ஏற்றப்படுகிறது…")
+                        }
+                    }
+
+                    is RewardedAdStatus.Unavailable -> {
+                        Button(
+                            onClick = {
+                                practiceAdError = null
+                                rewardedAdController.preload(force = true)
+                            },
+                            modifier = Modifier.testTag("retry_load_practice_ad_button")
+                        ) {
+                            Text("விளம்பரத்தை மீண்டும் ஏற்று")
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingPractice = null
+                        practiceAdError = null
+                        showDebugTestAd = false
+                    },
+                    modifier = Modifier.testTag("cancel_practice_ad_dialog_button")
+                ) {
+                    Text("ரத்து செய்")
+                }
+            }
+        )
     }
 }
 

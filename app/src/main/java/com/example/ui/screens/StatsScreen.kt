@@ -21,13 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -49,17 +49,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.DailyExamRules
 import com.example.data.StudentProfile
-import com.example.ui.theme.ArenaCobaltDeep
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.PastelGradients
 import com.example.viewmodel.CoachUiState
 
 @Composable
 fun StatsScreen(
     student: StudentProfile,
     coachState: CoachUiState,
-    onRequestAiCoach: () -> Unit,
-    onUpdateStudentId: () -> Unit,
+    onRequestStudyGuide: () -> Unit,
+    onEditProfile: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val totalCorrectFromCats = student.categoryStats.values.sumOf { it["correct"] ?: 0L }
@@ -67,7 +68,7 @@ fun StatsScreen(
     val accuracyPct = if (totalAttemptedFromCats > 0L) {
         ((totalCorrectFromCats * 100L) / totalAttemptedFromCats).toInt()
     } else if (student.tournamentsCompleted > 0L) {
-        ((student.totalScore * 100L) / (student.tournamentsCompleted * 50L)).toInt().coerceIn(0, 100)
+        ((student.totalScore * 100L) / (student.tournamentsCompleted * DailyExamRules.TOTAL_QUESTIONS.toLong())).toInt().coerceIn(0, 100)
     } else {
         0
     }
@@ -75,7 +76,7 @@ fun StatsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(PastelGradients.ScreenBackdrop),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -105,9 +106,7 @@ fun StatsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(listOf(ArenaNavyDeep, ArenaCobaltDeep))
-                            )
+                            .background(PastelGradients.HeroBanner)
                             .padding(18.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,13 +125,13 @@ fun StatsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.VerifiedUser,
+                                            imageVector = Icons.Filled.School,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "சரிபார்க்கப்பட்ட மாணவர் அட்டை",
+                                            text = "GK League மாணவர் அட்டை",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White
                                         )
@@ -155,22 +154,6 @@ fun StatsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f)
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Badge,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "ID: ${student.studentIdNumber} • குறி ${student.studentIdHash.take(8).uppercase()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.78f)
-                                )
-                            }
                         }
                     }
                 }
@@ -284,7 +267,7 @@ fun StatsScreen(
                 }
             }
 
-            // Gemini AI படிப்பு & வேக வழிகாட்டி
+            // சமச்சீர் கல்வி படிப்பு & வேக வழிகாட்டி
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -293,7 +276,7 @@ fun StatsScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("ai_study_coach_card")
+                        .testTag("study_guide_card")
                 ) {
                     Column(
                         modifier = Modifier
@@ -311,7 +294,7 @@ fun StatsScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "AI படிப்பு & வேக வழிகாட்டி",
+                                text = "பாடநூல் படிப்பு & வேக வழிகாட்டி",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -320,7 +303,7 @@ fun StatsScreen(
                         when (coachState) {
                             is CoachUiState.Idle -> {
                                 Text(
-                                    text = "உங்கள் போட்டி மதிப்பெண்களின் அடிப்படையில் தனிப்பட்ட தமிழ் பொது அறிவு படிப்பு மற்றும் வேகத் தேடல் வழிகாட்டியை Gemini AI வழங்கும்.",
+                                    text = "உங்கள் போட்டி மதிப்பெண்களின் அடிப்படையில் சமச்சீர் கல்வி (வகுப்பு 6–12) பாடநூல் படிப்பு மற்றும் வேகத் தேர்வு வழிகாட்டியைப் பெறுங்கள்.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -336,7 +319,7 @@ fun StatsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "உங்கள் திறன் மற்றும் வேகத்தை AI ஆய்வு செய்கிறது…",
+                                        text = "உங்கள் திறன் மற்றும் வேகத்தை ஆய்வு செய்கிறது…",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -389,7 +372,7 @@ fun StatsScreen(
                         }
 
                         Button(
-                            onClick = onRequestAiCoach,
+                            onClick = onRequestStudyGuide,
                             enabled = coachState !is CoachUiState.Loading && coachState !is CoachUiState.Streaming,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -399,7 +382,7 @@ fun StatsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("generate_ai_coach_button")
+                                .testTag("generate_study_guide_button")
                         ) {
                             Icon(
                                 imageVector = if (coachState is CoachUiState.Success) Icons.Filled.Refresh else Icons.Filled.AutoAwesome,
@@ -424,17 +407,17 @@ fun StatsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onUpdateStudentId,
+                        onClick = onEditProfile,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .testTag("stats_update_id_button")
+                            .testTag("stats_edit_profile_button")
                     ) {
-                        Icon(Icons.Filled.Badge, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("ID புதுப்பிக்க")
+                        Text("சுயவிவரம் திருத்து")
                     }
                     OutlinedButton(
                         onClick = onSignOut,

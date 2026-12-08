@@ -1,30 +1,107 @@
 <resources>
     <string name="app_name">GK League</string>
-    <string name="auth_tagline">தமிழ் மாணவர்களுக்கான தினசரி AI பொது அறிவு போட்டி</string>
-    <string name="auth_subtitle">50 வினாக்கள் • 25 நிமிடம் • தேர்ச்சி மதிப்பெண் 35 • தவறான விடைக்கு -0.25 எதிர்மறை மதிப்பெண்!</string>
+    <string name="login_title">தமிழ் GK League</string>
+    <string name="login_subtitle">தமிழ்நாடு சமச்சீர் கல்வி தினசரி பொது அறிவு போட்டி • இரவு 8:00 PM</string>
+    <string name="auth_google_signin_card_title">கணக்கில் உள்நுழையவும்</string>
+    <string name="auth_google_signin_card_body">மின்னஞ்சல் மற்றும் கடவுச்சொல் அல்லது Google கணக்கு மூலம் உடனே போட்டி மற்றும் பயிற்சிகளில் இணையலாம்.</string>
     <string name="auth_google_button">Google மூலம் உள்நுழையவும்</string>
-    <string name="auth_rule_open_book">திறந்த புத்தக கற்றல்</string>
-    <string name="auth_rule_speed">முதல் சமர்ப்பிப்பு முன்னுரிமை</string>
-    <string name="auth_rule_rewards">மாதாந்திர பரிசுகள்</string>
-    <string name="id_verify_title">மாணவர் அடையாள அட்டை சரிபார்ப்பு</string>
-    <string name="id_verify_subtitle">கணக்குப் பாதுகாப்பிற்காக உங்கள் மாணவர் அடையாள அட்டையின் படத்தைப் பதிவேற்றவும். Gemini AI உடனடியாக சரிபார்க்கும்; புகைப்படம் வெளிப்புறத்தில் சேமிக்கப்படாது.</string>
-    <string name="id_verify_pick_button">மாணவர் ID படத்தைத் தேர்ந்தெடுக்கவும்</string>
-    <string name="id_verify_scanning">Gemini AI அடையாள அட்டையைப் படிக்கிறது…</string>
-    <string name="id_verify_confirm_button">உறுதிசெய்து மாணவர் அட்டை பெறுக</string>
+    <string name="auth_tab_sign_in">உள்நுழை</string>
+    <string name="auth_tab_sign_up">புதிய கணக்கு</string>
+    <string name="auth_display_name_label">மாணவர் பெயர்</string>
+    <string name="auth_email_label">மின்னஞ்சல் (Email)</string>
+    <string name="auth_password_label">கடவுச்சொல் (Password)</string>
+    <string name="auth_confirm_password_label">கடவுச்சொல்லை உறுதிசெய்</string>
+    <string name="auth_password_helper">குறைந்தது 6 எழுத்துகள் (8+ எழுத்துகள் பரிந்துரைக்கப்படுகிறது)</string>
+    <string name="auth_sign_in_cta">மின்னஞ்சல் மூலம் உள்நுழை</string>
+    <string name="auth_sign_up_cta">புதிய கணக்கை உருவாக்கு</string>
+    <string name="auth_forgot_password_cta">கடவுச்சொல் மறந்ததா?</string>
+    <string name="auth_forgot_password_title">கடவுச்சொல் மீட்டமைப்பு</string>
+    <string name="auth_forgot_password_body">நீங்கள் பதிவு செய்த மின்னஞ்சலை உள்ளிடவும். புதிய கடவுச்சொல் அமைப்பதற்கான இணைப்பை அனுப்புவோம்.</string>
+    <string name="auth_forgot_password_send">மீட்டமைப்பு இணைப்பை அனுப்பு</string>
+    <string name="auth_or_divider">அல்லது</string>
+    <string name="auth_show_password_desc">கடவுச்சொல்லைக் காட்டு</string>
+    <string name="auth_hide_password_desc">கடவுச்சொல்லை மறை</string>
+    <string name="auth_referral_code_label">பரிந்துரை குறியீடு (விருப்பம்)</string>
+    <string name="auth_referral_code_helper">நண்பர் கொடுத்த குறியீடு இருந்தால் உள்ளிடவும் (கட்டாயமில்லை)</string>
+
+    <string name="email_verify_title">மின்னஞ்சல் சரிபார்ப்பு அவசியம்</string>
+    <string name="email_verify_subtitle">உங்கள் கணக்கைப் பாதுகாக்க மின்னஞ்சலுக்கு அனுப்பப்படும் சரிபார்ப்பு இணைப்பைத் திறக்கவும்.</string>
+    <string name="email_verify_send_button">சரிபார்ப்பு மின்னஞ்சல் அனுப்புக</string>
+    <string name="email_verify_refresh_button">சரிபார்ப்பை உறுதிசெய்</string>
+    <string name="email_verify_switch_account">வேறு கணக்கில் உள்நுழைக</string>
+    <string name="email_verified_badge">மின்னஞ்சல் சரிபார்க்கப்பட்டது</string>
+
+    <string name="edit_profile_title">சுயவிவரம் திருத்து</string>
+    <string name="edit_profile_subtitle">உங்கள் பெயர், பள்ளி அல்லது கல்லூரி மற்றும் கல்வி நிலையைப் புதுப்பிக்கவும்.</string>
+    <string name="edit_profile_save_button">சுயவிவரத்தைச் சேமிக்கவும்</string>
+
     <string name="nav_arena">போட்டி</string>
     <string name="nav_ranks">தரவரிசை</string>
     <string name="nav_stats">திறன்</string>
     <string name="nav_rewards">பரிசுகள்</string>
-    <string name="arena_open_book_rule">விதிமுறை: 50 வினாக்கள் • 25 நிமிடம் • தேர்ச்சி: 35 • தவறான விடை: -0.25 • முதல் 10 இடம்: 50 புள்ளி, 11–20: 20, 21–30: 10, பிறர்: 5, தோல்வி: 0.</string>
-    <string name="arena_start_tournament">இன்றைய 50 வினா தேர்வைத் தொடங்கு</string>
-    <string name="arena_view_results">இன்றைய முடிவைப் பார்</string>
-    <string name="arena_practice_title">AI பயிற்சி வினாக்கள்</string>
+
+    <string name="arena_start_tournament">இன்றைய 20 வினா தேர்வைத் தொடங்கு</string>
+    <string name="arena_practice_title">சிறிய பயிற்சிப் போட்டி</string>
+    <string name="arena_open_lobby_cta">8:00 PM போட்டி லாபி</string>
+
     <string name="leaderboard_daily">இன்றைய வேகப் பட்டியல்</string>
     <string name="leaderboard_monthly">மாதாந்திர முன்னணி</string>
-    <string name="stats_ai_coach_button">AI படிப்பு வழிகாட்டியைப் பெறுக</string>
-    <string name="rewards_watch_ad_title">விளம்பரம் பார்த்து +25 புள்ளிகள் பெறுக</string>
+    <string name="leaderboard_top100">நடப்பு மாத முதல் 100</string>
+    <string name="top100_title">நடப்பு மாத முதல் 100 மாணவர்கள்</string>
+    <string name="top100_col_rank">இடம்</string>
+    <string name="top100_col_name">மாணவர் பெயர்</string>
+    <string name="top100_col_points">புள்ளிகள்</string>
+
+    <string name="stats_ai_coach_button">படிப்பு வழிகாட்டியைப் பெறுக</string>
     <string name="rewards_claim_button">பரிசைப் பெறுக</string>
     <string name="rewards_my_claims">எனது பரிசுகள் &amp; சான்றிதழ்கள்</string>
     <string name="ad_label_sponsored">விளம்பரம்</string>
-    <string name="default_web_client_id" translatable="false">1234567890-placeholder.apps.googleusercontent.com</string>
+
+    <string name="drawer_open_desc">வழிசெலுத்தல் மெனுவைத் திற</string>
+    <string name="drawer_dashboard">முகப்புப் பக்கம்</string>
+    <string name="drawer_tournament_lobby">8:00 PM போட்டி லாபி</string>
+    <string name="drawer_edit_profile">சுயவிவரம் திருத்து</string>
+    <string name="drawer_history">வரலாறு</string>
+    <string name="drawer_reward_store">பரிசுக் கடை</string>
+    <string name="drawer_refer_earn">பரிந்துரை &amp; சம்பாதி</string>
+    <string name="drawer_rules">விதிமுறைகள்</string>
+    <string name="drawer_chat_us">உதவி அரட்டை</string>
+    <string name="drawer_help">உதவி &amp; FAQ</string>
+    <string name="drawer_admin_console">நிர்வாகக் கட்டுப்பாடு (Admin)</string>
+    <string name="drawer_sign_out">வெளியேறு</string>
+
+    <string name="refer_screen_title">பரிந்துரை &amp; சம்பாதி</string>
+    <string name="refer_screen_subtitle">ஒவ்வொரு நண்பருக்கும் +100 புள்ளிகள் (₹5) • வரம்பற்றது</string>
+    <string name="refer_copy_code_cta">குறியீட்டை நகலெடு</string>
+    <string name="refer_share_invite_cta">நண்பர்களுக்குப் பகிர்</string>
+    <string name="refer_apply_code_cta">குறியீட்டை இணை</string>
+
+    <string name="timer_pace_calm">நிதானமாகத் தொடரவும்</string>
+    <string name="timer_pace_warning">நேரம் குறைகிறது</string>
+    <string name="timer_pace_urgent">விரைவாக முடிக்கவும்</string>
+    <string name="timer_remaining_label">மீதமுள்ள நேரம்</string>
+    <string name="timer_unit_hours">மணி</string>
+    <string name="timer_unit_minutes">நிமிடம்</string>
+    <string name="timer_unit_seconds">வினாடி</string>
+    <string name="timer_practice_ready_label">சிறிய பயிற்சிப் போட்டி தயார்</string>
+    <string name="timer_practice_unlocks_label">பயிற்சிப் போட்டி திறக்கும் நேரம்</string>
+
+    <string name="lobby_title">8:00 PM போட்டி லாபி</string>
+    <string name="lobby_start_time_label">அடுத்த போட்டி தொடக்கம் • இரவு 8:00 PM IST</string>
+    <string name="lobby_upcoming_badge">வரவிருக்கும் போட்டி</string>
+    <string name="lobby_live_badge">நேரலை • 8:00–8:15 PM</string>
+    <string name="lobby_join_cta">போட்டியில் இணையவும்</string>
+    <string name="lobby_join_countdown_cta">இணைந்து கவுண்ட்டவுன் தொடங்கு</string>
+    <string name="lobby_joined_status">நீங்கள் 8:00 PM லாபியில் இணைந்துவிட்டீர்கள்</string>
+    <string name="lobby_enter_live_exam">இப்போது 20 வினா தேர்வைத் தொடங்கு</string>
+    <string name="lobby_participants_title">பதிவு செய்த பங்கேற்பாளர்கள்</string>
+    <string name="lobby_participants_empty_title">இன்னும் யாரும் இணையவில்லை</string>
+    <string name="lobby_participants_empty_body">இன்றைய 8:00 PM பொது அறிவுப் போட்டி லாபியில் முதல் பங்கேற்பாளராக இணையுங்கள்!</string>
+    <string name="lobby_you_badge">நீங்கள்</string>
+
+    <string name="admin_console_title">Admin Console</string>
+    <string name="admin_console_subtitle_ta">நிர்வாகக் கட்டுப்பாட்டுப் பலகை</string>
+
+    <string name="account_banned_title">கணக்கு தடைசெய்யப்பட்டுள்ளது</string>
+    <string name="account_banned_body">நிர்வாக விதிமுறைகளை மீறியதால் உங்கள் மாணவர் கணக்கு தற்காலிகமாக முடக்கப்பட்டுள்ளது. மேலும் தகவலுக்கு GK League நிர்வாகியைத் தொடர்பு கொள்ளவும்.</string>
 </resources>
