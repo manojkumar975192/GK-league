@@ -98,6 +98,8 @@
     <string name="lobby_participants_empty_title">இன்னும் யாரும் இணையவில்லை</string>
     <string name="lobby_participants_empty_body">இன்றைய 8:00 PM பொது அறிவுப் போட்டி லாபியில் முதல் பங்கேற்பாளராக இணையுங்கள்!</string>
     <string name="lobby_you_badge">நீங்கள்</string>
+    <string name="default_web_client_id" translatable="false">1234567890-placeholder.apps.googleusercontent.com</string>
+    
 
     <string name="admin_console_title">Admin Console</string>
     <string name="admin_console_subtitle_ta">நிர்வாகக் கட்டுப்பாட்டுப் பலகை</string>
