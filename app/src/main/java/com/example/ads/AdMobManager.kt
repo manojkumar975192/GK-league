@@ -6,7 +6,12 @@ import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +52,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.abs
 import com.example.BuildConfig
 import com.example.R
 import com.google.android.gms.ads.AdError
@@ -588,12 +597,72 @@ fun DebugTestRewardedAdDialog(
     )
 }
 
+/**
+ * Non-scrolling container for anchored AdMob [AdView] banners.
+ *
+ * Keeps standard taps (`ACTION_DOWN` -> `ACTION_UP`) intact while blocking `ACTION_MOVE`
+ * scroll/drag gestures from reaching the internal AdMob WebView, preventing Chromium's
+ * passive `touchmove` `preventDefault()` console errors and accidental clicks while scrolling.
+ */
+private class BannerAdContainerLayout(context: Context) : FrameLayout(context) {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragCancelled = false
+
+    init {
+        isNestedScrollingEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        return when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                dragCancelled = false
+                super.dispatchTouchEvent(ev)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragCancelled &&
+                    (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop)
+                ) {
+                    dragCancelled = true
+                    val cancelEvent = MotionEvent.obtain(ev).apply {
+                        action = MotionEvent.ACTION_CANCEL
+                    }
+                    try {
+                        super.dispatchTouchEvent(cancelEvent)
+                    } finally {
+                        cancelEvent.recycle()
+                    }
+                }
+                !dragCancelled
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragCancelled) {
+                    dragCancelled = false
+                    false
+                } else {
+                    super.dispatchTouchEvent(ev)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                dragCancelled = false
+                super.dispatchTouchEvent(ev)
+            }
+            else -> super.dispatchTouchEvent(ev)
+        }
+    }
+}
+
 @Composable
 fun BannerAdSlot(
     modifier: Modifier = Modifier,
     pinned: Boolean = false
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val isSdkReady by AdMobInitializer.isInitialized.collectAsStateWithLifecycle()
 
     LaunchedEffect(context) {
@@ -635,10 +704,13 @@ fun BannerAdSlot(
 
                     val adView = remember(context, adSize) {
                         AdView(context).apply {
-                            layoutParams = ViewGroup.LayoutParams(
+                            layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                Gravity.CENTER
                             )
+                            isNestedScrollingEnabled = false
+                            overScrollMode = View.OVER_SCROLL_NEVER
                             setAdSize(adSize)
                             adUnitId = AdUnitIds.BANNER
                             adListener = object : AdListener() {
@@ -671,8 +743,18 @@ fun BannerAdSlot(
                         }
                     }
 
-                    DisposableEffect(adView) {
+                    DisposableEffect(lifecycleOwner, adView) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            when (event) {
+                                Lifecycle.Event.ON_PAUSE -> adView.pause()
+                                Lifecycle.Event.ON_RESUME -> adView.resume()
+                                else -> Unit
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose {
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                            (adView.parent as? ViewGroup)?.removeView(adView)
                             adView.destroy()
                         }
                     }
@@ -742,9 +824,22 @@ fun BannerAdSlot(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = minHeightDp),
-                                    factory = {
-                                        (adView.parent as? ViewGroup)?.removeView(adView)
-                                        adView
+                                    factory = { viewContext ->
+                                        BannerAdContainerLayout(viewContext).apply {
+                                            layoutParams = ViewGroup.LayoutParams(
+                                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                                ViewGroup.LayoutParams.WRAP_CONTENT
+                                            )
+                                            (adView.parent as? ViewGroup)?.removeView(adView)
+                                            addView(adView)
+                                        }
+                                    },
+                                    update = { container ->
+                                        if (adView.parent !== container) {
+                                            (adView.parent as? ViewGroup)?.removeView(adView)
+                                            container.removeAllViews()
+                                            container.addView(adView)
+                                        }
                                     }
                                 )
                             }
