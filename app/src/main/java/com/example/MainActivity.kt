@@ -1,6 +1,8 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -74,6 +76,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -119,16 +122,37 @@ import com.example.viewmodel.AdminViewModel
 import com.example.viewmodel.GKLeagueViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
+
+private fun ensureFirebaseInitialized(context: Context): Boolean {
+    return try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context) != null
+        } else {
+            true
+        }
+    } catch (e: Exception) {
+        Log.e("MainActivity", "FirebaseApp initialization failed", e)
+        false
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // STEP 0: Ensure FirebaseApp is initialized safely without crashing if google-services.json was omitted
+        ensureFirebaseInitialized(this)
+
         // STEP 1: Initialize student-safe Google Mobile Ads SDK
-        AdMobInitializer.initialize(this)
+        try {
+            AdMobInitializer.initialize(this)
+        } catch (e: Exception) {
+            Log.e("MainActivity", "AdMob initialization failed", e)
+        }
 
         // STEP 2: Full edge-to-edge display
         enableEdgeToEdge()
@@ -163,6 +187,21 @@ private val NAV_DESTINATIONS = listOf(
 @Composable
 private fun GKLeagueRoot() {
     val rootContext = LocalContext.current
+    val firebaseAuth = remember(rootContext) {
+        if (ensureFirebaseInitialized(rootContext)) {
+            runCatching { Firebase.auth }.onFailure {
+                Log.e("MainActivity", "Failed to obtain FirebaseAuth instance", it)
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    if (firebaseAuth == null) {
+        FirebaseConfigMissingScreen()
+        return
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val appOpenAdController = remember(rootContext) { AppOpenAdController(rootContext) }
     val interstitialAdController = remember(rootContext) { InterstitialAdController(rootContext) }
@@ -194,17 +233,17 @@ private fun GKLeagueRoot() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isEmailVerified by remember { mutableStateOf(Firebase.auth.currentUser?.isEmailVerified == true) }
-    var signedInDisplayName by remember { mutableStateOf(Firebase.auth.currentUser?.displayName) }
-    var signedInEmail by remember { mutableStateOf(Firebase.auth.currentUser?.email) }
+    var currentUser by remember { mutableStateOf(firebaseAuth.currentUser) }
+    var isEmailVerified by remember { mutableStateOf(firebaseAuth.currentUser?.isEmailVerified == true) }
+    var signedInDisplayName by remember { mutableStateOf(firebaseAuth.currentUser?.displayName) }
+    var signedInEmail by remember { mutableStateOf(firebaseAuth.currentUser?.email) }
     var sawAuthScreenThisSession by rememberSaveable {
         mutableStateOf(
-            Firebase.auth.currentUser == null || Firebase.auth.currentUser?.isEmailVerified != true
+            firebaseAuth.currentUser == null || firebaseAuth.currentUser?.isEmailVerified != true
         )
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val updated = auth.currentUser
             currentUser = updated
@@ -215,8 +254,8 @@ private fun GKLeagueRoot() {
                 sawAuthScreenThisSession = true
             }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -233,7 +272,7 @@ private fun GKLeagueRoot() {
             signedInDisplayName = signedInDisplayName,
             signedInEmail = signedInEmail,
             onAuthStateUpdated = {
-                val refreshed = Firebase.auth.currentUser
+                val refreshed = firebaseAuth.currentUser
                 currentUser = refreshed
                 isEmailVerified = refreshed?.isEmailVerified == true
                 signedInDisplayName = refreshed?.displayName
@@ -942,3 +981,66 @@ private fun BannedStudentLockScreen(
         }
     }
 }
+
+@Composable
+private fun FirebaseConfigMissingScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PastelGradients.ScreenBackdrop)
+            .padding(24.dp)
+            .testTag("firebase_config_missing_screen"),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = "Firebase configuration missing",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(48.dp)
+                )
+                Text(
+                    text = "Firebase கட்டமைப்பு இல்லை",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "இந்த APK உருவாக்கப்பட்டபோது app/google-services.json கோப்பு சேர்க்கப்படவில்லை. அதனால் Firebase உள்நுழைவு மற்றும் தரவுத்தளம் தொடங்கப்படவில்லை.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "சரி செய்யும் முறை:\n1. GitHub repo → Settings → Secrets and variables → Actions செல்லவும்.\n2. GOOGLE_SERVICES_JSON என்ற புதிய secret உருவாக்கி, உங்கள் google-services.json உள்ளடக்கத்தை ஒட்டவும்.\n3. GitHub Actions-ல் 'Build Android APK'-ஐ மீண்டும் ரன் செய்து புதிய APK-ஐ install செய்யவும்.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
