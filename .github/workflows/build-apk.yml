@@ -84,8 +84,9 @@ jobs:
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ ! -f debug.keystore ]; then
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore."
+            echo "::warning::Generated a new random debug.keystore! Google Sign-In will fail unless debug.keystore.base64 (or DEBUG_KEYSTORE_BASE64 secret) is present or this SHA-1 is registered in Firebase Console."
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Build Debug APK
         run: |

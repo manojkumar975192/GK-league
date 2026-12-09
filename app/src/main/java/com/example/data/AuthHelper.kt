@@ -2,6 +2,8 @@ package com.example.data
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import android.util.Patterns
 import androidx.credentials.ClearCredentialStateRequest
@@ -9,10 +11,14 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.example.ads.findHostActivity
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import java.security.MessageDigest
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -93,6 +99,64 @@ private fun resolveDefaultWebClientId(context: Context): String? {
     }
 }
 
+@Suppress("DEPRECATION")
+private fun getInstalledAppSha1(context: Context): String? {
+    return try {
+        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+        } else {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNATURES
+            )
+        }
+        val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+                ?: pkgInfo.signingInfo?.signingCertificateHistory?.firstOrNull()?.toByteArray()
+        } else {
+            pkgInfo.signatures?.firstOrNull()?.toByteArray()
+        } ?: return null
+
+        MessageDigest.getInstance("SHA-1")
+            .digest(certBytes)
+            .joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun isGoogleConfigErrorMessage(rawMessage: String): Boolean {
+    val msg = rawMessage.lowercase()
+    return msg.contains("28444") ||
+        msg.contains("developer console") ||
+        msg.contains("not set up") ||
+        msg.contains("reauth failed") ||
+        msg.contains("10:") ||
+        msg.contains("16:") ||
+        msg.contains("sha-1") ||
+        msg.contains("client_id")
+}
+
+private fun mapGoogleCredentialError(context: Context, error: Exception): String {
+    val rawMessage = error.message.orEmpty()
+    val sha1 = getInstalledAppSha1(context)
+    val sha1Hint = sha1?.let { "\nAPK SHA-1: $it" }.orEmpty()
+
+    if (error is NoCredentialException) {
+        return "இந்தச் சாதனத்தில் Google கணக்கு கிடைக்கவில்லை அல்லது APK SHA-1 Firebase-ல் பதிவு செய்யப்படவில்லை.$sha1Hint"
+    }
+    if (isGoogleConfigErrorMessage(rawMessage)) {
+        return "Google உள்நுழைவு SHA-1 பொருந்தவில்லை. GitHub-ல் debug.keystore.base64 (அல்லது DEBUG_KEYSTORE_BASE64) சேர்த்து APK உருவாக்கவும், அல்லது கீழே உள்ள SHA-1-ஐ Firebase Console-ல் சேர்க்கவும்.$sha1Hint"
+    }
+    if (error is GetCredentialException) {
+        return "Google உள்நுழைவு தோல்வியடைந்தது: ${rawMessage.ifBlank { error.type }}$sha1Hint"
+    }
+    return mapFirebaseAuthError(error)
+}
+
 /**
  * Silently signs in returning users who previously authorized this app with Google.
  * Never prompts new users — silently invokes [onUnauthenticated] when no authorized account exists.
@@ -124,7 +188,7 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val activity = context as? Activity
+            val activity = context.findHostActivity()
             val cred = credentialManager.getCredential(activity ?: context, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
@@ -167,7 +231,7 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val activity = context as? Activity
+            val activity = context.findHostActivity()
                 ?: throw IllegalStateException("Google உள்நுழைவிற்கு Activity சூழல் தேவை.")
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -180,13 +244,18 @@ fun onGoogleSignInClicked(
                 onAuthError("எதிர்பாராத கணக்குத் தகவல் பெறப்பட்டது. மீண்டும் முயற்சிக்கவும்.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val rawMsg = e.message.orEmpty()
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: $rawMsg", e)
+            if (isGoogleConfigErrorMessage(rawMsg)) {
+                onAuthError(mapGoogleCredentialError(context, e))
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(mapFirebaseAuthError(e))
+            onAuthError(mapGoogleCredentialError(context, e))
         }
     }
 }
