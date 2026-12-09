@@ -91,7 +91,6 @@ import com.example.ads.InterstitialAdController
 import com.example.ads.RewardedAdController
 import com.example.ads.findHostActivity
 import com.example.data.AdminRepository
-import com.example.data.configureAppCheck
 import com.example.data.signOutUser
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.ArenaScreen
@@ -127,9 +126,6 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // STEP 0: Configure Firebase App Check BEFORE any Firebase AI Logic, Auth, or Firestore call
-        configureAppCheck(this, intent)
 
         // STEP 1: Initialize student-safe Google Mobile Ads SDK
         AdMobInitializer.initialize(this)
