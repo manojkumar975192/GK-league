@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_gk_league_icon_fg"
+        android:drawable="@drawable/img_vinaval_icon_fg"
         android:gravity="center" />
 </layer-list>

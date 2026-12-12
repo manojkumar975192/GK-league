@@ -1,0 +1,546 @@
+{"id":"inst_tn_ariyalur_01","name":"Government Higher Secondary School, Ariyalur","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_02","name":"Government Girls Higher Secondary School, Ariyalur","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_03","name":"Government Higher Secondary School, Jayankondam","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_04","name":"Government Higher Secondary School, Sendurai","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_05","name":"Government Higher Secondary School, Udayarpalayam","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_06","name":"Montfort Matriculation Higher Secondary School, Ariyalur","type":"school","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_07","name":"Government Arts College, Ariyalur","type":"college","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_08","name":"Government Medical College, Ariyalur","type":"college","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_09","name":"University College of Engineering, Ariyalur (Anna University)","type":"college","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_10","name":"Meenakshi Ramaswamy Engineering College, Ariyalur","type":"college","district":"Ariyalur"}
+{"id":"inst_tn_ariyalur_11","name":"Government Polytechnic College, Ariyalur","type":"college","district":"Ariyalur"}
+{"id":"inst_tn_chengalpattu_01","name":"Government Boys Higher Secondary School, Chengalpattu","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_02","name":"Government Girls Higher Secondary School, Chengalpattu","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_03","name":"St. Joseph's Higher Secondary School, Chengalpattu","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_04","name":"Government Higher Secondary School, Tambaram","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_05","name":"Jaigopal Garodia National Higher Secondary School, Tambaram","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_06","name":"Government Higher Secondary School, Madurantakam","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_07","name":"Kendriya Vidyalaya, Tambaram","type":"school","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_08","name":"SRM Institute of Science and Technology, Kattankulathur","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_09","name":"SSN College of Engineering, Kalavakkam","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_10","name":"Madras Christian College (MCC), Tambaram","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_11","name":"Chengalpattu Medical College","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_12","name":"Madras Institute of Technology (MIT), Chromepet","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_13","name":"Hindustan Institute of Technology and Science, Padur","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_14","name":"B.S. Abdur Rahman Crescent Institute of Science and Technology, Vandalur","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_15","name":"Rajeswari Vedachalam Government Arts College, Chengalpattu","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chengalpattu_16","name":"VIT Chennai Campus, Kelambakkam","type":"college","district":"Chengalpattu"}
+{"id":"inst_tn_chennai_01","name":"Government Model Higher Secondary School, Saidapet","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_02","name":"Presidency Girls Higher Secondary School, Egmore","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_03","name":"Madras Christian College Higher Secondary School, Chetpet","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_04","name":"P.S. Senior Secondary School, Mylapore","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_05","name":"Padma Seshadri Bala Bhavan (PSBB), Nungambakkam","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_06","name":"DAV Boys Senior Secondary School, Gopalapuram","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_07","name":"Don Bosco Matriculation Higher Secondary School, Egmore","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_08","name":"St. Bede's Anglo Indian Higher Secondary School, Santhome","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_09","name":"Vidya Mandir Senior Secondary School, Mylapore","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_10","name":"Chennai Higher Secondary School, Nungambakkam","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_11","name":"Government Higher Secondary School, Ashok Nagar","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_12","name":"SBOA School & Junior College, Anna Nagar","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_13","name":"Kendriya Vidyalaya, IIT Madras","type":"school","district":"Chennai"}
+{"id":"inst_tn_chennai_14","name":"Indian Institute of Technology Madras (IIT Madras)","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_15","name":"College of Engineering, Guindy (Anna University)","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_16","name":"Alagappa College of Technology (AC Tech), Anna University","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_17","name":"Loyola College, Nungambakkam","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_18","name":"Presidency College, Triplicane","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_19","name":"Stella Maris College, Cathedral Road","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_20","name":"Ethiraj College for Women, Egmore","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_21","name":"Women's Christian College (WCC), Nungambakkam","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_22","name":"Ramakrishna Mission Vivekananda College, Mylapore","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_23","name":"Queen Mary's College, Mylapore","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_24","name":"Pachaiyappa's College, Aminjikarai","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_25","name":"Madras Medical College (MMC), Park Town","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_26","name":"Stanley Medical College, Royapuram","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_27","name":"Kilpauk Medical College, Kilpauk","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_28","name":"University of Madras, Chepauk","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_29","name":"DG Vaishnav College, Arumbakkam","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_30","name":"MOP Vaishnav College for Women, Nungambakkam","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_31","name":"Dr. Ambedkar Government Law College, Chennai","type":"college","district":"Chennai"}
+{"id":"inst_tn_chennai_32","name":"Sathyabama Institute of Science and Technology, Chennai","type":"college","district":"Chennai"}
+{"id":"inst_tn_coimbatore_01","name":"Government Higher Secondary School, Ganapathy","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_02","name":"Government Model Higher Secondary School, Peelamedu","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_03","name":"PSG Sarvajana Higher Secondary School, Peelamedu","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_04","name":"Stanes Anglo Indian Higher Secondary School, Coimbatore","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_05","name":"PSGR Krishnammal Higher Secondary School, Peelamedu","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_06","name":"Avila Convent Matriculation Higher Secondary School, Coimbatore","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_07","name":"Lisieux Matriculation Higher Secondary School, Saibaba Colony","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_08","name":"Bharatiya Vidya Bhavan Matriculation HSS, RS Puram","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_09","name":"Government Higher Secondary School, Pollachi","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_10","name":"Government Higher Secondary School, Mettupalayam","type":"school","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_11","name":"PSG College of Technology, Peelamedu","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_12","name":"Coimbatore Institute of Technology (CIT)","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_13","name":"Government College of Technology (GCT), Coimbatore","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_14","name":"Kumaraguru College of Technology (KCT), Saravanampatti","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_15","name":"Sri Krishna College of Engineering and Technology (SKCET)","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_16","name":"Amrita Vishwa Vidyapeetham, Ettimadai","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_17","name":"PSG College of Arts and Science, Civil Aerodrome","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_18","name":"PSGR Krishnammal College for Women, Peelamedu","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_19","name":"Government Arts College, Coimbatore","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_20","name":"Bharathiar University, Maruthamalai Road","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_21","name":"Tamil Nadu Agricultural University (TNAU), Coimbatore","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_22","name":"Coimbatore Medical College (CMC)","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_23","name":"Karunya Institute of Technology and Sciences","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_24","name":"Avinashilingam Institute for Home Science and Higher Education for Women","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_coimbatore_25","name":"NGM College, Pollachi","type":"college","district":"Coimbatore"}
+{"id":"inst_tn_cuddalore_01","name":"Government Higher Secondary School, Cuddalore","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_02","name":"St. Joseph's Higher Secondary School, Cuddalore","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_03","name":"Jawahar Higher Secondary School, Neyveli","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_04","name":"Government Higher Secondary School, Chidambaram","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_05","name":"Government Higher Secondary School, Virudhachalam","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_06","name":"Government Higher Secondary School, Panruti","type":"school","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_07","name":"Annamalai University, Chidambaram","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_08","name":"Periyar Arts College, Cuddalore","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_09","name":"St. Joseph's College of Arts and Science, Cuddalore","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_10","name":"University College of Engineering, Panruti","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_11","name":"Government Medical College, Cuddalore (Chidambaram)","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_cuddalore_12","name":"CK College of Engineering and Technology, Cuddalore","type":"college","district":"Cuddalore"}
+{"id":"inst_tn_dharmapuri_01","name":"Government Boys Higher Secondary School, Dharmapuri","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_02","name":"Government Girls Higher Secondary School, Dharmapuri","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_03","name":"Government Higher Secondary School, Harur","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_04","name":"Government Higher Secondary School, Palacode","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_05","name":"Government Higher Secondary School, Pennagaram","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_06","name":"Senthil Public School, Dharmapuri","type":"school","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_07","name":"Government Arts College, Dharmapuri","type":"college","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_08","name":"Government Dharmapuri Medical College","type":"college","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_09","name":"Government College of Engineering, Dharmapuri","type":"college","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_10","name":"Don Bosco College, Dharmapuri","type":"college","district":"Dharmapuri"}
+{"id":"inst_tn_dharmapuri_11","name":"Pee Gee College of Arts and Science, Dharmapuri","type":"college","district":"Dharmapuri"}
+{"id":"inst_tn_dindigul_01","name":"Government Boys Higher Secondary School, Dindigul","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_02","name":"St. Mary's Higher Secondary School, Dindigul","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_03","name":"MSP Solai Nadar Memorial Higher Secondary School, Dindigul","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_04","name":"Government Higher Secondary School, Palani","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_05","name":"Government Higher Secondary School, Oddanchatram","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_06","name":"Government Higher Secondary School, Kodaikanal","type":"school","district":"Dindigul"}
+{"id":"inst_tn_dindigul_07","name":"Gandhigram Rural Institute (Deemed University), Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_08","name":"PSNA College of Engineering and Technology, Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_09","name":"GTN Arts College, Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_10","name":"MVM Government Arts College for Women, Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_11","name":"Government Medical College, Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_12","name":"University College of Engineering, Dindigul","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_13","name":"Arulmigu Palaniandavar College of Arts and Culture, Palani","type":"college","district":"Dindigul"}
+{"id":"inst_tn_dindigul_14","name":"Mother Teresa Women's University, Kodaikanal","type":"college","district":"Dindigul"}
+{"id":"inst_tn_erode_01","name":"Government Boys Higher Secondary School, Erode","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_02","name":"Government Girls Higher Secondary School, Erode","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_03","name":"Bharathi Vidya Bhavan Higher Secondary School, Thindal, Erode","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_04","name":"Sengunthar Higher Secondary School, Erode","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_05","name":"Government Higher Secondary School, Gobichettipalayam","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_06","name":"Government Higher Secondary School, Bhavani","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_07","name":"Government Higher Secondary School, Sathyamangalam","type":"school","district":"Erode"}
+{"id":"inst_tn_erode_08","name":"Kongu Engineering College, Perundurai","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_09","name":"Bannari Amman Institute of Technology (BIT), Sathyamangalam","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_10","name":"Government College of Engineering, Erode (IRTT)","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_11","name":"Erode Arts and Science College","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_12","name":"Vellalar College for Women, Thindal, Erode","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_13","name":"Kongu Arts and Science College, Erode","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_14","name":"Gobi Arts and Science College, Gobichettipalayam","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_15","name":"Government Erode Medical College, Perundurai","type":"college","district":"Erode"}
+{"id":"inst_tn_erode_16","name":"Chikkaiah Naicker College, Erode","type":"college","district":"Erode"}
+{"id":"inst_tn_kallakurichi_01","name":"Government Boys Higher Secondary School, Kallakurichi","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_02","name":"Government Girls Higher Secondary School, Kallakurichi","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_03","name":"Government Higher Secondary School, Ulundurpet","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_04","name":"Government Higher Secondary School, Tirukoilur","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_05","name":"Government Higher Secondary School, Sankarapuram","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_06","name":"AKT Memorial Vidya Saaket School, Kallakurichi","type":"school","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_07","name":"Government Medical College, Kallakurichi","type":"college","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_08","name":"Government Arts and Science College, Kallakurichi","type":"college","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_09","name":"AKT Memorial College of Engineering and Technology, Kallakurichi","type":"college","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_10","name":"Maha Barathi Engineering College, Chinnasalem","type":"college","district":"Kallakurichi"}
+{"id":"inst_tn_kallakurichi_11","name":"Government Polytechnic College, Sankarapuram","type":"college","district":"Kallakurichi"}
+{"id":"inst_tn_kanchipuram_01","name":"Anderson Higher Secondary School, Kanchipuram","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_02","name":"Pachaiyappa's Higher Secondary School, Kanchipuram","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_03","name":"Government Girls Higher Secondary School, Kanchipuram","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_04","name":"Government Higher Secondary School, Sriperumbudur","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_05","name":"Government Higher Secondary School, Uthiramerur","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_06","name":"Srimathi Sundaravalli Memorial School, Kanchipuram","type":"school","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_07","name":"Sri Venkateswara College of Engineering (SVCE), Sriperumbudur","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_08","name":"Rajalakshmi Engineering College, Thandalam","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_09","name":"Saveetha Engineering College, Thandalam","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_10","name":"University College of Engineering, Kanchipuram","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_11","name":"SCSVMV University (Kanchi University), Enathur","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_12","name":"Pachaiyappa's College for Men, Kanchipuram","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_13","name":"Pachaiyappa's College for Women, Kanchipuram","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanchipuram_14","name":"IIITDM Kancheepuram","type":"college","district":"Kanchipuram"}
+{"id":"inst_tn_kanyakumari_01","name":"SLB Government Higher Secondary School, Nagercoil","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_02","name":"Scott Christian Higher Secondary School, Nagercoil","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_03","name":"Carmel Higher Secondary School, Nagercoil","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_04","name":"St. Joseph's Convent Higher Secondary School, Nagercoil","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_05","name":"Government Higher Secondary School, Marthandam","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_06","name":"Government Higher Secondary School, Thuckalay","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_07","name":"Government Higher Secondary School, Colachel","type":"school","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_08","name":"Kanyakumari Government Medical College, Asaripallam","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_09","name":"University College of Engineering, Nagercoil","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_10","name":"Scott Christian College, Nagercoil","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_11","name":"South Travancore Hindu College, Nagercoil","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_12","name":"Holy Cross College, Nagercoil","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_13","name":"Nesamony Memorial Christian College, Marthandam","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_14","name":"St. Xavier's Catholic College of Engineering, Chunkankadai","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_kanyakumari_15","name":"Noorul Islam Centre for Higher Education, Kumaracoil","type":"college","district":"Kanyakumari"}
+{"id":"inst_tn_karur_01","name":"Municipal Boys Higher Secondary School, Karur","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_02","name":"Government Girls Higher Secondary School, Karur","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_03","name":"Bharani Park Matriculation Higher Secondary School, Karur","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_04","name":"Cheran Matriculation Higher Secondary School, Karur","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_05","name":"Government Higher Secondary School, Kulithalai","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_06","name":"Government Higher Secondary School, Aravakurichi","type":"school","district":"Karur"}
+{"id":"inst_tn_karur_07","name":"Government Arts College (Autonomous), Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_karur_08","name":"Government Medical College, Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_karur_09","name":"M. Kumarasamy College of Engineering, Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_karur_10","name":"VSB Engineering College, Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_karur_11","name":"Chettinad College of Engineering and Technology, Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_karur_12","name":"Kongu College of Arts and Science, Karur","type":"college","district":"Karur"}
+{"id":"inst_tn_krishnagiri_01","name":"Government Boys Higher Secondary School, Krishnagiri","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_02","name":"Government Girls Higher Secondary School, Krishnagiri","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_03","name":"Government Boys Higher Secondary School, Hosur","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_04","name":"Maharishi Vidya Mandir, Hosur","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_05","name":"Government Higher Secondary School, Denkanikottai","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_06","name":"Government Higher Secondary School, Pochampalli","type":"school","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_07","name":"Government College of Engineering, Bargur","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_08","name":"Government Arts College for Men, Krishnagiri","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_09","name":"Government Arts College for Women, Krishnagiri","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_10","name":"Government Medical College, Krishnagiri","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_11","name":"Adhiyamaan College of Engineering, Hosur","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_krishnagiri_12","name":"Er. Perumal Manimekalai College of Engineering, Hosur","type":"college","district":"Krishnagiri"}
+{"id":"inst_tn_madurai_01","name":"Sethupathi Higher Secondary School, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_02","name":"Sourashtra Higher Secondary School, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_03","name":"TVS Matriculation Higher Secondary School, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_04","name":"Mahatma Montessori Matriculation HSS, KK Nagar, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_05","name":"CEO A Matriculation Higher Secondary School, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_06","name":"St. Mary's Higher Secondary School, Madurai","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_07","name":"Government Model Higher Secondary School, Tallakulam","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_08","name":"Government Higher Secondary School, Melur","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_09","name":"Government Higher Secondary School, Thirumangalam","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_10","name":"Government Higher Secondary School, Usilampatti","type":"school","district":"Madurai"}
+{"id":"inst_tn_madurai_11","name":"Thiagarajar College of Engineering (TCE), Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_12","name":"Madurai Medical College","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_13","name":"The American College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_14","name":"Thiagarajar College, Teppakulam, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_15","name":"Lady Doak College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_16","name":"Fatima College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_17","name":"The Madura College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_18","name":"Madurai Kamaraj University (MKU), Palkalai Nagar","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_19","name":"Sri Meenakshi Government Arts College for Women, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_20","name":"Government Law College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_21","name":"Agricultural College and Research Institute (TNAU), Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_22","name":"AIIMS Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_23","name":"Velammal College of Engineering and Technology, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_madurai_24","name":"Yadava College, Madurai","type":"college","district":"Madurai"}
+{"id":"inst_tn_mayiladuthurai_01","name":"Municipal Higher Secondary School, Mayiladuthurai","type":"school","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_02","name":"St. Paul's Girls Higher Secondary School, Mayiladuthurai","type":"school","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_03","name":"National Higher Secondary School, Mayiladuthurai","type":"school","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_04","name":"Government Higher Secondary School, Sirkazhi","type":"school","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_05","name":"Government Higher Secondary School, Kuthalam","type":"school","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_06","name":"A.V.C. College (Autonomous), Mannampandal, Mayiladuthurai","type":"college","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_07","name":"A.V.C. College of Engineering, Mayiladuthurai","type":"college","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_08","name":"Dharmapuram Gnanambigai Government Arts College for Women, Mayiladuthurai","type":"college","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_09","name":"Poompuhar College, Melaiyur","type":"college","district":"Mayiladuthurai"}
+{"id":"inst_tn_mayiladuthurai_10","name":"Dharmapuram Adhinam Arts College, Mayiladuthurai","type":"college","district":"Mayiladuthurai"}
+{"id":"inst_tn_nagapattinam_01","name":"National Higher Secondary School, Nagapattinam","type":"school","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_02","name":"Government Girls Higher Secondary School, Nagapattinam","type":"school","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_03","name":"St. Antony's Higher Secondary School, Nagapattinam","type":"school","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_04","name":"Government Higher Secondary School, Vedaranyam","type":"school","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_05","name":"Government Higher Secondary School, Kilvelur","type":"school","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_06","name":"Tamil Nadu Dr. J. Jayalalithaa Fisheries University, Nagapattinam","type":"college","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_07","name":"Government Medical College, Nagapattinam","type":"college","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_08","name":"ADM College for Women, Nagapattinam","type":"college","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_09","name":"EGS Pillay Engineering College, Nagapattinam","type":"college","district":"Nagapattinam"}
+{"id":"inst_tn_nagapattinam_10","name":"University College of Engineering, Thirukkuvalai","type":"college","district":"Nagapattinam"}
+{"id":"inst_tn_namakkal_01","name":"Government Boys Higher Secondary School, Namakkal","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_02","name":"Government Girls Higher Secondary School, Namakkal","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_03","name":"Green Park Matriculation Higher Secondary School, Namakkal","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_04","name":"SRV Boys Higher Secondary School, Rasipuram","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_05","name":"Bharathi Higher Secondary School, Reddipatti, Namakkal","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_06","name":"Government Higher Secondary School, Tiruchengode","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_07","name":"Government Higher Secondary School, Paramathi Velur","type":"school","district":"Namakkal"}
+{"id":"inst_tn_namakkal_08","name":"KSR College of Engineering, Tiruchengode","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_09","name":"Mahendra Engineering College, Mallasamudram","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_10","name":"Paavai Engineering College, Pachal, Namakkal","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_11","name":"Muthayammal Engineering College, Rasipuram","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_12","name":"Arignar Anna Government Arts College, Namakkal","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_13","name":"Namakkal Kavignar Ramalingam Government Arts College for Women","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_14","name":"Government Medical College, Namakkal","type":"college","district":"Namakkal"}
+{"id":"inst_tn_namakkal_15","name":"Veterinary College and Research Institute (TANUVAS), Namakkal","type":"college","district":"Namakkal"}
+{"id":"inst_tn_nilgiris_01","name":"Government Higher Secondary School, Udhagamandalam (Ooty)","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_02","name":"Breeks Memorial Anglo-Indian Higher Secondary School, Ooty","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_03","name":"St. Joseph's Higher Secondary School, Ooty","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_04","name":"The Lawrence School, Lovedale","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_05","name":"Government Higher Secondary School, Coonoor","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_06","name":"Government Higher Secondary School, Gudalur","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_07","name":"Government Higher Secondary School, Kotagiri","type":"school","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_08","name":"Government Arts College, Udhagamandalam (Ooty)","type":"college","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_09","name":"Government Medical College, The Nilgiris (Ooty)","type":"college","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_10","name":"Providence College for Women, Coonoor","type":"college","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_11","name":"Emerald Heights College for Women, Ooty","type":"college","district":"Nilgiris"}
+{"id":"inst_tn_nilgiris_12","name":"CSI College of Engineering, Ketti","type":"college","district":"Nilgiris"}
+{"id":"inst_tn_perambalur_01","name":"Government Higher Secondary School, Perambalur","type":"school","district":"Perambalur"}
+{"id":"inst_tn_perambalur_02","name":"Government Girls Higher Secondary School, Perambalur","type":"school","district":"Perambalur"}
+{"id":"inst_tn_perambalur_03","name":"Thanthai Hans Roever Higher Secondary School, Perambalur","type":"school","district":"Perambalur"}
+{"id":"inst_tn_perambalur_04","name":"Government Higher Secondary School, Veppanthattai","type":"school","district":"Perambalur"}
+{"id":"inst_tn_perambalur_05","name":"Government Higher Secondary School, Kunnam","type":"school","district":"Perambalur"}
+{"id":"inst_tn_perambalur_06","name":"Government Arts and Science College, Perambalur","type":"college","district":"Perambalur"}
+{"id":"inst_tn_perambalur_07","name":"Dhanalakshmi Srinivasan University, Perambalur","type":"college","district":"Perambalur"}
+{"id":"inst_tn_perambalur_08","name":"Dhanalakshmi Srinivasan Engineering College, Perambalur","type":"college","district":"Perambalur"}
+{"id":"inst_tn_perambalur_09","name":"Thanthai Hans Roever College, Perambalur","type":"college","district":"Perambalur"}
+{"id":"inst_tn_perambalur_10","name":"Roever Engineering College, Perambalur","type":"college","district":"Perambalur"}
+{"id":"inst_tn_pudukkottai_01","name":"Sri Brahadambal Government Higher Secondary School, Pudukkottai","type":"school","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_02","name":"Ranees Government Girls Higher Secondary School, Pudukkottai","type":"school","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_03","name":"Government Higher Secondary School, Aranthangi","type":"school","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_04","name":"Government Higher Secondary School, Alangudi","type":"school","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_05","name":"Government Higher Secondary School, Viralimalai","type":"school","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_06","name":"H.H. The Rajah's College (Autonomous), Pudukkottai","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_07","name":"Government Medical College, Pudukkottai","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_08","name":"Government Arts College for Women, Pudukkottai","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_09","name":"JJ College of Arts and Science, Pudukkottai","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_10","name":"Mount Zion College of Engineering and Technology, Pudukkottai","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_pudukkottai_11","name":"Mookambigai College of Engineering, Kalamavur","type":"college","district":"Pudukkottai"}
+{"id":"inst_tn_ramanathapuram_01","name":"Schwartz Higher Secondary School, Ramanathapuram","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_02","name":"Syed Ammal Higher Secondary School, Ramanathapuram","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_03","name":"Government Girls Higher Secondary School, Ramanathapuram","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_04","name":"Government Higher Secondary School, Paramakudi","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_05","name":"Government Higher Secondary School, Rameswaram","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_06","name":"Government Higher Secondary School, Kamuthi","type":"school","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_07","name":"Sethupathy Government Arts College, Ramanathapuram","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_08","name":"Government Medical College, Ramanathapuram","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_09","name":"University College of Engineering, Ramanathapuram","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_10","name":"Syed Ammal Engineering College, Ramanathapuram","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_11","name":"Mohamed Sathak Engineering College, Kilakarai","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ramanathapuram_12","name":"Government Arts College, Paramakudi","type":"college","district":"Ramanathapuram"}
+{"id":"inst_tn_ranipet_01","name":"Government Boys Higher Secondary School, Ranipet","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_02","name":"Government Higher Secondary School, Walajapet","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_03","name":"Government Higher Secondary School, Arakkonam","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_04","name":"Government Higher Secondary School, Arcot","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_05","name":"BHEL Matriculation Higher Secondary School, Ranipet","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_06","name":"Government Higher Secondary School, Sholinghur","type":"school","district":"Ranipet"}
+{"id":"inst_tn_ranipet_07","name":"Arignar Anna Government Arts College for Women, Walajapet","type":"college","district":"Ranipet"}
+{"id":"inst_tn_ranipet_08","name":"Ranippettai Engineering College, Walajapet","type":"college","district":"Ranipet"}
+{"id":"inst_tn_ranipet_09","name":"C. Abdul Hakeem College, Melvisharam","type":"college","district":"Ranipet"}
+{"id":"inst_tn_ranipet_10","name":"C. Abdul Hakeem College of Engineering and Technology, Melvisharam","type":"college","district":"Ranipet"}
+{"id":"inst_tn_ranipet_11","name":"Government Arts and Science College, Arakkonam","type":"college","district":"Ranipet"}
+{"id":"inst_tn_salem_01","name":"Government Boys Higher Secondary School, Salem","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_02","name":"Municipal Girls Higher Secondary School, Salem","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_03","name":"Holy Angels Girls Matriculation HSS, Fairlands, Salem","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_04","name":"Montfort Anglo-Indian Higher Secondary School, Yercaud","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_05","name":"Golden Gates Matriculation HSS, Salem","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_06","name":"Sri Vidya Mandir Senior Secondary School, Salem","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_07","name":"Government Higher Secondary School, Attur","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_08","name":"Government Higher Secondary School, Mettur Dam","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_09","name":"Government Higher Secondary School, Sankari","type":"school","district":"Salem"}
+{"id":"inst_tn_salem_10","name":"Government College of Engineering (GCE), Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_11","name":"Sona College of Technology, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_12","name":"Government Mohan Kumaramangalam Medical College, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_13","name":"Periyar University, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_14","name":"Government Arts College (Autonomous), Salem-7","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_15","name":"Sri Sarada College for Women, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_16","name":"Vinayaka Mission's Research Foundation, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_17","name":"Knowledge Institute of Technology (KIOT), Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_salem_18","name":"Salem Sowdeswari College, Salem","type":"college","district":"Salem"}
+{"id":"inst_tn_sivaganga_01","name":"Maruthupandiyar Government Higher Secondary School, Sivaganga","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_02","name":"Government Girls Higher Secondary School, Sivaganga","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_03","name":"Maharishi Vidya Mandir, Karaikudi","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_04","name":"Alagappa Model Higher Secondary School, Karaikudi","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_05","name":"Government Higher Secondary School, Devakottai","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_06","name":"Government Higher Secondary School, Manamadurai","type":"school","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_07","name":"Alagappa University, Karaikudi","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_08","name":"Alagappa Chettiar Government College of Engineering and Technology (ACGCET), Karaikudi","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_09","name":"Alagappa Government Arts College, Karaikudi","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_10","name":"Government Sivaganga Medical College","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_11","name":"Raja Doraisingam Government Arts College, Sivaganga","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_sivaganga_12","name":"CSIR-CECRI (Academy of Scientific & Innovative Research), Karaikudi","type":"college","district":"Sivaganga"}
+{"id":"inst_tn_tenkasi_01","name":"ICI Government Boys Higher Secondary School, Tenkasi","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_02","name":"Government Girls Higher Secondary School, Tenkasi","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_03","name":"Government Higher Secondary School, Sankarankovil","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_04","name":"Government Higher Secondary School, Shencottai","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_05","name":"Government Higher Secondary School, Kadayanallur","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_06","name":"Spectrum Matriculation Higher Secondary School, Tenkasi","type":"school","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_07","name":"Sri Parasakthi College for Women, Courtallam","type":"college","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_08","name":"Sri Paramakalyani College, Alwarkurichi","type":"college","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_09","name":"Government Arts and Science College, Surandai","type":"college","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_10","name":"JP College of Engineering, Ayikudi, Tenkasi","type":"college","district":"Tenkasi"}
+{"id":"inst_tn_tenkasi_11","name":"Einstein College of Engineering, Tenkasi Road","type":"college","district":"Tenkasi"}
+{"id":"inst_tn_thanjavur_01","name":"St. Antony's Higher Secondary School, Thanjavur","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_02","name":"Government Boys Higher Secondary School, Thanjavur","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_03","name":"Raja's Higher Secondary School, Thanjavur","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_04","name":"Kamala Subramaniam Matriculation HSS, Thanjavur","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_05","name":"Town Higher Secondary School, Kumbakonam","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_06","name":"Government Higher Secondary School, Pattukkottai","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_07","name":"Government Higher Secondary School, Orathanadu","type":"school","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_08","name":"SASTRA Deemed University, Thirumalaisamudram, Thanjavur","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_09","name":"Thanjavur Medical College","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_10","name":"Tamil University, Thanjavur","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_11","name":"Rajah Serfoji Government College (Autonomous), Thanjavur","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_12","name":"Kunthavai Naacchiyaar Government Arts College for Women, Thanjavur","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_13","name":"Government College (Autonomous), Kumbakonam","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_14","name":"Periyar Maniammai Institute of Science & Technology, Vallam","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_15","name":"University College of Engineering, Pattukkottai","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_thanjavur_16","name":"A. Veeriya Vandayar Memorial Sri Pushpam College, Poondi","type":"college","district":"Thanjavur"}
+{"id":"inst_tn_theni_01","name":"Nadar Saraswathi Higher Secondary School, Theni","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_02","name":"Government Higher Secondary School, Theni","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_03","name":"Government Higher Secondary School, Periyakulam","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_04","name":"Government Higher Secondary School, Bodinayakanur","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_05","name":"Government Higher Secondary School, Cumbum","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_06","name":"Government Higher Secondary School, Uthamapalayam","type":"school","district":"Theni"}
+{"id":"inst_tn_theni_07","name":"Government Theni Medical College","type":"college","district":"Theni"}
+{"id":"inst_tn_theni_08","name":"Government College of Engineering, Bodinayakanur","type":"college","district":"Theni"}
+{"id":"inst_tn_theni_09","name":"Hajee Karutha Rowther Howdia College, Uthamapalayam","type":"college","district":"Theni"}
+{"id":"inst_tn_theni_10","name":"Cardamom Planters' Association College, Bodinayakanur","type":"college","district":"Theni"}
+{"id":"inst_tn_theni_11","name":"Nadar Saraswathi College of Arts and Science, Theni","type":"college","district":"Theni"}
+{"id":"inst_tn_theni_12","name":"Theni Kammavar Sangam College of Technology","type":"college","district":"Theni"}
+{"id":"inst_tn_thoothukudi_01","name":"Caldwell Higher Secondary School, Thoothukudi","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_02","name":"St. Francis Xavier's Higher Secondary School, Thoothukudi","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_03","name":"SPIC Nagar Higher Secondary School, Thoothukudi","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_04","name":"Government Higher Secondary School, Kovilpatti","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_05","name":"Government Higher Secondary School, Tiruchendur","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_06","name":"Kamala Nehru Higher Secondary School, Thoothukudi","type":"school","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_07","name":"V.O. Chidambaram College, Thoothukudi","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_08","name":"Thoothukudi Government Medical College","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_09","name":"University V.O.C. College of Engineering, Thoothukudi","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_10","name":"National Engineering College (NEC), Kovilpatti","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_11","name":"St. Mary's College (Autonomous), Thoothukudi","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_12","name":"Kamaraj College, Thoothukudi","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_13","name":"Aditanar College of Arts and Science, Tiruchendur","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_thoothukudi_14","name":"Fisheries College and Research Institute, Thoothukudi","type":"college","district":"Thoothukudi"}
+{"id":"inst_tn_trichy_01","name":"St. Joseph's College Higher Secondary School, Tiruchirappalli","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_02","name":"Campion Anglo-Indian Higher Secondary School, Tiruchirappalli","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_03","name":"National College Higher Secondary School, Tiruchirappalli","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_04","name":"Bishop Heber Higher Secondary School, Teppakulam, Trichy","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_05","name":"RSK Higher Secondary School, BHEL Township, Trichy","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_06","name":"Government Syed Murthuza Higher Secondary School, Trichy","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_07","name":"Srirangam Boys Higher Secondary School, Srirangam","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_08","name":"Government Higher Secondary School, Lalgudi","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_09","name":"Government Higher Secondary School, Musiri","type":"school","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_10","name":"National Institute of Technology Tiruchirappalli (NIT Trichy)","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_11","name":"Indian Institute of Management Tiruchirappalli (IIM Trichy)","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_12","name":"IIIT Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_13","name":"St. Joseph's College (Autonomous), Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_14","name":"Bishop Heber College, Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_15","name":"Jamal Mohamed College, Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_16","name":"Holy Cross College, Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_17","name":"National College (Autonomous), Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_18","name":"Bharathidasan University, Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_19","name":"K.A.P. Viswanatham Government Medical College, Trichy","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_20","name":"University College of Engineering (BIT Campus), Anna University, Trichy","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_21","name":"Tamil Nadu National Law University (TNNLU), Trichy","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_22","name":"Saranathan College of Engineering, Tiruchirappalli","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_trichy_23","name":"Government College of Engineering, Srirangam","type":"college","district":"Tiruchirappalli"}
+{"id":"inst_tn_tirunelveli_01","name":"St. Xavier's Higher Secondary School, Palayamkottai","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_02","name":"St. John's Higher Secondary School, Palayamkottai","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_03","name":"Schaffter Higher Secondary School, Tirunelveli","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_04","name":"MDT Hindu College Higher Secondary School, Tirunelveli","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_05","name":"Sarah Tucker Girls Higher Secondary School, Palayamkottai","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_06","name":"Government Higher Secondary School, Ambasamudram","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_07","name":"Government Higher Secondary School, Vallioor","type":"school","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_08","name":"Government College of Engineering (GCE), Tirunelveli","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_09","name":"Tirunelveli Medical College","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_10","name":"Manonmaniam Sundaranar University, Abishekapatti","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_11","name":"St. Xavier's College (Autonomous), Palayamkottai","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_12","name":"St. John's College, Palayamkottai","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_13","name":"Sarah Tucker College, Palayamkottai","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_14","name":"Sadakathullah Appa College, Rahmath Nagar","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_15","name":"Francis Xavier Engineering College, Vannarpettai","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_16","name":"Government Law College, Tirunelveli","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirunelveli_17","name":"Rani Anna Government College for Women, Tirunelveli","type":"college","district":"Tirunelveli"}
+{"id":"inst_tn_tirupathur_01","name":"Government Boys Higher Secondary School, Tirupathur","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_02","name":"Dominic Savio Higher Secondary School, Tirupathur","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_03","name":"Government Higher Secondary School, Vaniyambadi","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_04","name":"Islamiah Boys Higher Secondary School, Vaniyambadi","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_05","name":"Government Higher Secondary School, Ambur","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_06","name":"Government Higher Secondary School, Natrampalli","type":"school","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_07","name":"Sacred Heart College (Autonomous), Tirupathur","type":"college","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_08","name":"Islamiah College (Autonomous), Vaniyambadi","type":"college","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_09","name":"Mazharul Uloom College, Ambur","type":"college","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_10","name":"Government Arts and Science College, Tirupathur","type":"college","district":"Tirupathur"}
+{"id":"inst_tn_tirupathur_11","name":"Priyadarshini Engineering College, Vaniyambadi","type":"college","district":"Tirupathur"}
+{"id":"inst_tn_tiruppur_01","name":"KSG Government Higher Secondary School, Tiruppur","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_02","name":"Jaivabai Municipal Girls Higher Secondary School, Tiruppur","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_03","name":"Vikas Vidyalaya Matriculation HSS, Tiruppur","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_04","name":"Government Higher Secondary School, Avinashi","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_05","name":"Government Higher Secondary School, Udumalpet","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_06","name":"Government Higher Secondary School, Dharapuram","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_07","name":"Government Higher Secondary School, Palladam","type":"school","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_08","name":"Chikkanna Government Arts College, Tiruppur","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_09","name":"LRG Government Arts College for Women, Tiruppur","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_10","name":"Government Medical College, Tiruppur","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_11","name":"NIFT-TEA College of Knitwear Fashion, Tiruppur","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_12","name":"Sri GVG Visalakshi College for Women, Udumalpet","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_13","name":"Government Arts College, Udumalpet","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruppur_14","name":"Builders Engineering College, Kangayam","type":"college","district":"Tiruppur"}
+{"id":"inst_tn_tiruvallur_01","name":"RM Jain Government Higher Secondary School, Tiruvallur","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_02","name":"Government Girls Higher Secondary School, Tiruvallur","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_03","name":"Kendriya Vidyalaya, Avadi","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_04","name":"Government Higher Secondary School, Poonamallee","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_05","name":"Government Higher Secondary School, Ponneri","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_06","name":"Government Higher Secondary School, Tiruttani","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_07","name":"Velammal Matriculation Higher Secondary School, Ambattur","type":"school","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_08","name":"RMK Engineering College, Kavaraipettai","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_09","name":"Panimalar Engineering College, Poonamallee","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_10","name":"Vel Tech Rangarajan Dr. Sagunthala R&D Institute, Avadi","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_11","name":"Government Medical College, Tiruvallur","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_12","name":"Loganatha Narayanasamy Government College, Ponneri","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_13","name":"Jaya Engineering College, Thiruninravur","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvallur_14","name":"Prathyusha Engineering College, Tiruvallur","type":"college","district":"Tiruvallur"}
+{"id":"inst_tn_tiruvannamalai_01","name":"Municipal Boys Higher Secondary School, Tiruvannamalai","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_02","name":"Government Girls Higher Secondary School, Tiruvannamalai","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_03","name":"Shanmuga Industries Higher Secondary School, Tiruvannamalai","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_04","name":"Government Higher Secondary School, Arni","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_05","name":"Government Higher Secondary School, Polur","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_06","name":"Government Higher Secondary School, Cheyyar","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_07","name":"Government Higher Secondary School, Chengam","type":"school","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_08","name":"Government Tiruvannamalai Medical College","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_09","name":"Government Arts College, Tiruvannamalai","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_10","name":"Arignar Anna Government Arts College, Cheyyar","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_11","name":"University College of Engineering, Arni","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_12","name":"Arunai Engineering College, Tiruvannamalai","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvannamalai_13","name":"SKP Engineering College, Tiruvannamalai","type":"college","district":"Tiruvannamalai"}
+{"id":"inst_tn_tiruvarur_01","name":"VS Boys Higher Secondary School, Tiruvarur","type":"school","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_02","name":"Government Girls Higher Secondary School, Tiruvarur","type":"school","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_03","name":"National Higher Secondary School, Mannargudi","type":"school","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_04","name":"Government Higher Secondary School, Thiruthuraipoondi","type":"school","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_05","name":"Government Higher Secondary School, Nannilam","type":"school","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_06","name":"Central University of Tamil Nadu (CUTN), Tiruvarur","type":"college","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_07","name":"Government Tiruvarur Medical College","type":"college","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_08","name":"Thiru. Vi. Ka. Government Arts College, Tiruvarur","type":"college","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_09","name":"M.R. Government Arts College, Mannargudi","type":"college","district":"Tiruvarur"}
+{"id":"inst_tn_tiruvarur_10","name":"Anjalai Ammal Mahalingam Engineering College, Kovilvenni","type":"college","district":"Tiruvarur"}
+{"id":"inst_tn_vellore_01","name":"Government Muslim Higher Secondary School, Vellore","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_02","name":"Voorhees Higher Secondary School, Vellore","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_03","name":"Don Bosco Higher Secondary School, Gandhi Nagar, Vellore","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_04","name":"Ida Scudder School, Viruthampet, Vellore","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_05","name":"Shrishti Vidyashram Senior Secondary School, Vellore","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_06","name":"Government Higher Secondary School, Gudiyatham","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_07","name":"Government Higher Secondary School, Katpadi","type":"school","district":"Vellore"}
+{"id":"inst_tn_vellore_08","name":"Vellore Institute of Technology (VIT), Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_09","name":"Christian Medical College (CMC), Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_10","name":"Government Vellore Medical College, Adukkamparai","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_11","name":"Thanthai Periyar Government Institute of Technology (TPGIT), Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_12","name":"Thiruvalluvar University, Serkkadu, Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_13","name":"Voorhees College, Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_14","name":"Auxilium College (Autonomous), Gandhi Nagar, Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_15","name":"Muthurangam Government Arts College, Vellore","type":"college","district":"Vellore"}
+{"id":"inst_tn_vellore_16","name":"KM G College of Arts and Science, Gudiyatham","type":"college","district":"Vellore"}
+{"id":"inst_tn_viluppuram_01","name":"Municipal Boys Higher Secondary School, Viluppuram","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_02","name":"Government Girls Higher Secondary School, Viluppuram","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_03","name":"Sacred Heart Convent Anglo-Indian HSS, Viluppuram","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_04","name":"Government Higher Secondary School, Tindivanam","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_05","name":"Government Higher Secondary School, Gingee","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_06","name":"Government Higher Secondary School, Vikravandi","type":"school","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_07","name":"Government Villupuram Medical College, Mundiyambakkam","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_08","name":"University College of Engineering, Villupuram","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_09","name":"University College of Engineering, Tindivanam","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_10","name":"Arignar Anna Government Arts College, Villupuram","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_11","name":"Thiru. A. Govindasamy Government Arts College, Tindivanam","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_12","name":"IFET College of Engineering, Villupuram","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_viluppuram_13","name":"Mailam Engineering College, Mailam","type":"college","district":"Viluppuram"}
+{"id":"inst_tn_virudhunagar_01","name":"KVS Higher Secondary School, Virudhunagar","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_02","name":"Government Girls Higher Secondary School, Virudhunagar","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_03","name":"SHNV Higher Secondary School, Sivakasi","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_04","name":"NA Annapparaja Memorial Higher Secondary School, Rajapalayam","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_05","name":"Government Higher Secondary School, Srivilliputhur","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_06","name":"Government Higher Secondary School, Aruppukottai","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_07","name":"Government Higher Secondary School, Sattur","type":"school","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_08","name":"Mepco Schlenk Engineering College, Sivakasi","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_09","name":"Kalasalingam Academy of Research and Education, Krishnankoil","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_10","name":"Kamaraj College of Engineering and Technology, Virudhunagar","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_11","name":"Government Medical College, Virudhunagar","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_12","name":"VHNSN College (Autonomous), Virudhunagar","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_13","name":"Ayya Nadar Janaki Ammal College (ANJAC), Sivakasi","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_14","name":"V.V. Vanniaperumal College for Women, Virudhunagar","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_15","name":"Devanga Arts College, Aruppukottai","type":"college","district":"Virudhunagar"}
+{"id":"inst_tn_virudhunagar_16","name":"Rajapalayam Rajus' College, Rajapalayam","type":"college","district":"Virudhunagar"}

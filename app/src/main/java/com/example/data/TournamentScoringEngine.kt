@@ -47,7 +47,19 @@ object TournamentScoringEngine {
     const val TOP_MONTHLY_STUDENTS_LIMIT: Int = 100
 
     fun rankSubmissions(submissions: List<TournamentSubmission>): List<TournamentSubmission> {
-        return submissions.sortedWith(LEADERBOARD_COMPARATOR)
+        val (overridden, standard) = submissions.partition { it.adminRankOverride && it.rank >= 1L }
+        val sortedStandard = standard.sortedWith(LEADERBOARD_COMPARATOR).toMutableList()
+        if (overridden.isEmpty()) return sortedStandard
+
+        val sortedOverrides = overridden.sortedWith(
+            compareBy<TournamentSubmission> { it.rank }
+                .then(LEADERBOARD_COMPARATOR)
+        )
+        sortedOverrides.forEach { entry ->
+            val targetIndex = (entry.rank.toInt() - 1).coerceIn(0, sortedStandard.size)
+            sortedStandard.add(targetIndex, entry)
+        }
+        return sortedStandard
     }
 
     fun rankMonthlyRankings(rankings: List<MonthlyRanking>): List<MonthlyRanking> {

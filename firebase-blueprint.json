@@ -7,15 +7,20 @@
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID of the student." },
         "displayName": { "type": "string", "description": "Student full display name." },
-        "schoolName": { "type": "string", "description": "School, college, or institution name." },
+        "schoolName": { "type": "string", "description": "School, college, or Government Exam Aspirant label." },
+        "district": { "type": "string", "description": "Optional Tamil Nadu district name (one of 38 districts)." },
+        "institutionType": { "type": "string", "enum": ["school", "college", "govt_aspirant"], "description": "Optional institution category." },
         "gradeLevel": { "type": "string", "description": "Student age group or academic level." },
         "rewardPoints": { "type": "integer", "description": "Current spendable League Points balance." },
         "totalScore": { "type": "integer", "description": "Cumulative correct GK answers across all official rounds." },
         "tournamentsCompleted": { "type": "integer", "description": "Count of official daily tournaments completed." },
         "practiceTournamentsCompleted": { "type": "integer", "description": "Count of ad-gated 10-question, 5-minute small practice tournaments completed (+1 pt each)." },
-        "currentStreak": { "type": "integer", "description": "Current consecutive daily tournament streak." },
-        "bestStreak": { "type": "integer", "description": "Longest daily tournament streak achieved." },
+        "currentStreak": { "type": "integer", "description": "Current consecutive daily quiz/tournament streak." },
+        "bestStreak": { "type": "integer", "description": "Longest consecutive daily streak achieved." },
         "lastPlayedDate": { "type": "string", "description": "Last official tournament date played (YYYY-MM-DD)." },
+        "lastStreakDate": { "type": "string", "description": "Most recent IST date (YYYY-MM-DD) on which the student earned a daily streak bonus." },
+        "streakBonusPointsEarned": { "type": "integer", "description": "Cumulative League Points earned from daily streak and milestone bonuses." },
+        "recentStreakDates": { "type": "array", "description": "Rolling list of up to 14 recent IST date keys (YYYY-MM-DD) with completed quizzes." },
         "adRewardCountToday": { "type": "integer", "description": "Number of rewarded ads watched today (max 3)." },
         "adRewardDate": { "type": "string", "description": "Date key for adRewardCountToday (YYYY-MM-DD)." },
         "banned": { "type": "boolean", "description": "Whether the student account is currently suspended by an administrator." },
@@ -28,6 +33,15 @@
         "referralCount": { "type": "integer", "description": "Number of qualified referrals credited to this student." },
         "referralPointsEarned": { "type": "integer", "description": "Cumulative League Points earned from referrals (100 pts per referral)." },
         "lastCreditedReferralUid": { "type": "string", "description": "UID of the most recently credited referred friend for atomic rule verification." },
+        "lastPracticeAttemptId": { "type": "string", "description": "Unique attempt ID of the most recently credited practice tournament for anti-replay verification." },
+        "dailyPointsDate": { "type": "string", "description": "IST date key (YYYY-MM-DD) for dailyPointsEarned tracking." },
+        "dailyPointsEarned": { "type": "integer", "description": "Total League Points earned on dailyPointsDate (strictly capped at 500 pts/day)." },
+        "securityRiskLevel": { "type": "string", "enum": ["none", "flagged"], "description": "Security risk status marker reviewed by admins." },
+        "phoneNumber": { "type": "string", "description": "10-digit Indian mobile number uniquely linked to this account." },
+        "phoneHash": { "type": "string", "description": "Salted SHA-256 hash matching /phone_registry/{phoneHash} for one-phone-per-account enforcement." },
+        "phoneVerified": { "type": "boolean", "description": "True after completing Firebase SMS OTP verification for cash and prize claims." },
+        "phoneVerifiedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when SMS OTP verification succeeded." },
+        "address": { "type": "string", "description": "Student postal delivery address for physical rewards." },
         "categoryStats": { "type": "object", "description": "Map of GK category name to correct/total accuracy counts." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
@@ -71,7 +85,9 @@
         "dateKey": { "type": "string", "description": "Tournament date key YYYY-MM-DD." },
         "monthKey": { "type": "string", "description": "Tournament month key YYYY-MM." },
         "studentName": { "type": "string", "description": "Verified student display name." },
-        "schoolName": { "type": "string", "description": "Verified school/institution name." },
+        "schoolName": { "type": "string", "description": "Verified school/college/aspirant label." },
+        "district": { "type": "string", "description": "Optional Tamil Nadu district name." },
+        "institutionType": { "type": "string", "enum": ["school", "college", "govt_aspirant"], "description": "Optional institution category." },
         "gradeLevel": { "type": "string", "description": "Student level label." },
         "score": { "type": "number", "description": "Net score after negative marking (+1 correct, -0.25 wrong, 0 skipped)." },
         "correctCount": { "type": "integer", "description": "Count of correct answers (0..20)." },
@@ -113,7 +129,9 @@
         "uid": { "type": "string", "description": "Student UID." },
         "monthKey": { "type": "string", "description": "Month key YYYY-MM." },
         "studentName": { "type": "string", "description": "Verified student display name." },
-        "schoolName": { "type": "string", "description": "Verified school/institution name." },
+        "schoolName": { "type": "string", "description": "Verified school/college/aspirant label." },
+        "district": { "type": "string", "description": "Optional Tamil Nadu district name." },
+        "institutionType": { "type": "string", "enum": ["school", "college", "govt_aspirant"], "description": "Optional institution category." },
         "gradeLevel": { "type": "string", "description": "Student level label." },
         "monthlyScore": { "type": "integer", "description": "Total accumulated points earned in this month from daily tournaments and small practice tournaments." },
         "tournamentsPlayed": { "type": "integer", "description": "Number of official daily tournaments finished in this month (0..31)." },
@@ -313,6 +331,8 @@
         "passMark": { "type": "number", "description": "Minimum net score required to pass and earn rank-tier points." },
         "paused": { "type": "boolean", "description": "When true, official daily tournament entry is temporarily paused by admin." },
         "announcement": { "type": "string", "description": "Optional live banner announcement from admin." },
+        "announcementTitle": { "type": "string", "description": "Optional headline for the live app-wide announcement banner." },
+        "announcementPriority": { "type": "string", "enum": ["info", "important", "urgent"], "description": "Visual priority level for the live app-wide announcement banner." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last admin update." }
       },
       "required": [
@@ -323,6 +343,37 @@
         "timeLimitMinutes",
         "passMark",
         "paused",
+        "updatedAt"
+      ]
+    },
+    "StreakSettings": {
+      "title": "StreakSettings",
+      "description": "Live admin-configurable Daily Streak Bonus rules stored at app_config/streak_settings.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Whether daily streak bonus points are active." },
+        "day1Bonus": { "type": "integer", "description": "Bonus points for Streak Day 1 (0..50)." },
+        "day2Bonus": { "type": "integer", "description": "Bonus points for Streak Day 2 (0..50)." },
+        "day3Bonus": { "type": "integer", "description": "Bonus points for Streak Day 3 (0..50)." },
+        "day4Bonus": { "type": "integer", "description": "Bonus points for Streak Day 4 (0..50)." },
+        "day5PlusBonus": { "type": "integer", "description": "Bonus points for Streak Day 5 and above (0..50)." },
+        "milestone3Bonus": { "type": "integer", "description": "Extra milestone bonus at Day 3 (0..500)." },
+        "milestone7Bonus": { "type": "integer", "description": "Extra milestone bonus at Day 7 (0..500)." },
+        "milestone14Bonus": { "type": "integer", "description": "Extra milestone bonus at Day 14 (0..500)." },
+        "milestone30Bonus": { "type": "integer", "description": "Extra milestone bonus at Day 30 (0..500)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last admin update." }
+      },
+      "required": [
+        "enabled",
+        "day1Bonus",
+        "day2Bonus",
+        "day3Bonus",
+        "day4Bonus",
+        "day5PlusBonus",
+        "milestone3Bonus",
+        "milestone7Bonus",
+        "milestone14Bonus",
+        "milestone30Bonus",
         "updatedAt"
       ]
     },
@@ -378,7 +429,7 @@
       "type": "object",
       "properties": {
         "logId": { "type": "string", "description": "Unique audit log identifier matching document ID." },
-        "actionType": { "type": "string", "enum": ["edit_profile", "adjust_points", "verify_id", "ban_student", "unban_student", "add_admin", "remove_admin", "create_duplicate_user", "bulk_create_duplicates", "delete_duplicate_user", "enroll_duplicate_lobby", "submit_duplicate_score"], "description": "Type of administrative moderation action performed." },
+        "actionType": { "type": "string", "enum": ["edit_profile", "adjust_points", "verify_id", "ban_student", "unban_student", "add_admin", "remove_admin", "create_duplicate_user", "bulk_create_duplicates", "delete_duplicate_user", "enroll_duplicate_lobby", "submit_duplicate_score", "edit_leaderboard_entry", "save_paid_tournament", "cancel_paid_tournament", "edit_streak", "update_streak_settings", "update_announcement", "save_institution", "verify_institution", "delete_institution", "review_security_alert", "dismiss_security_alert"], "description": "Type of administrative moderation action performed." },
         "adminUid": { "type": "string", "description": "UID of the administrator who executed the action." },
         "adminEmail": { "type": "string", "description": "Email address of the administrator who executed the action." },
         "targetUid": { "type": "string", "description": "UID of the affected student or admin account." },
@@ -444,6 +495,114 @@
         "rewardPoints",
         "createdAt"
       ]
+    },
+    "StreakCheckIn": {
+      "title": "StreakCheckIn",
+      "description": "Immutable once-per-day receipt recording consecutive quiz streak extension, daily escalating bonus, and milestone bonus points.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owning student UID." },
+        "dateKey": { "type": "string", "description": "IST date key YYYY-MM-DD matching document ID." },
+        "streakDay": { "type": "integer", "description": "Consecutive streak day count reached on this date." },
+        "dailyBonus": { "type": "integer", "description": "Daily streak bonus points awarded (1..5)." },
+        "milestoneBonus": { "type": "integer", "description": "Milestone bonus awarded at Day 3 (+5), Day 7 (+15), Day 14 (+35), or Day 30 (+75)." },
+        "totalBonus": { "type": "integer", "description": "Sum of dailyBonus and milestoneBonus credited atomically." },
+        "sourceType": { "type": "string", "enum": ["daily_exam", "paid_tournament", "practice_test"], "description": "Qualifying quiz or tournament mode that extended the streak." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "uid",
+        "dateKey",
+        "streakDay",
+        "dailyBonus",
+        "milestoneBonus",
+        "totalBonus",
+        "sourceType",
+        "createdAt"
+      ]
+    },
+    "InstitutionDirectoryEntry": {
+      "title": "InstitutionDirectoryEntry",
+      "description": "Tamil Nadu school or college directory record stored in Firestore /institutions for searchable profile selection and leaderboard filtering.",
+      "type": "object",
+      "properties": {
+        "institutionId": { "type": "string", "description": "Unique identifier matching document ID." },
+        "name": { "type": "string", "description": "Display name of the Tamil Nadu school or college." },
+        "type": { "type": "string", "enum": ["school", "college", "govt_aspirant"], "description": "Institution category." },
+        "district": { "type": "string", "description": "Tamil Nadu district (one of 38 official districts)." },
+        "normalizedKey": { "type": "string", "description": "Normalized district+name key for duplicate prevention." },
+        "verified": { "type": "boolean", "description": "True for pre-loaded catalog entries, false for student-added institutions until reviewed." },
+        "visibility": { "type": "string", "enum": ["public_institutions"], "description": "Explicit public directory query marker." },
+        "createdByUid": { "type": "string", "description": "UID of student or admin who added the entry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "institutionId",
+        "name",
+        "type",
+        "district",
+        "normalizedKey",
+        "verified",
+        "visibility",
+        "createdByUid",
+        "createdAt"
+      ]
+    },
+    "PointLedgerEntry": {
+      "title": "PointLedgerEntry",
+      "description": "Immutable append-only audit entry recording every student League Point credit or debit for payout verification.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "description": "Unique ledger ID matching document ID." },
+        "uid": { "type": "string", "description": "Owning student UID." },
+        "dateKey": { "type": "string", "description": "IST date key YYYY-MM-DD." },
+        "source": { "type": "string", "enum": ["practice_quiz", "daily_exam_result", "daily_streak", "referral_bonus", "paid_entry_fee", "paid_prize", "paid_refund", "reward_redeem", "cash_payout", "admin_adjust"], "description": "Origin of the point movement." },
+        "delta": { "type": "integer", "description": "Signed point delta applied." },
+        "balanceBefore": { "type": "integer", "description": "Point balance prior to transaction." },
+        "balanceAfter": { "type": "integer", "description": "Point balance after transaction." },
+        "referenceId": { "type": "string", "description": "Linked attempt, claim, referral, or tournament identifier." },
+        "note": { "type": "string", "description": "Human-readable description of the transaction." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["entryId", "uid", "dateKey", "source", "delta", "balanceBefore", "balanceAfter", "referenceId", "note", "createdAt"]
+    },
+    "SecurityAlert": {
+      "title": "SecurityAlert",
+      "description": "Real-time fraud or anti-tamper alert surfaced in the Admin Console and via Admin Android notifications.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "description": "Unique alert ID matching document ID." },
+        "uid": { "type": "string", "description": "Affected student UID." },
+        "studentName": { "type": "string", "description": "Student display name at the time of alert." },
+        "schoolName": { "type": "string", "description": "Optional school/college label." },
+        "district": { "type": "string", "description": "Optional Tamil Nadu district." },
+        "alertType": { "type": "string", "enum": ["daily_points_cap_exceeded", "device_integrity_risk", "exam_tab_switch_autosubmit", "suspicious_exam_speed"], "description": "Category of security alert." },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"], "description": "Alert urgency level." },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"], "description": "Admin triage state." },
+        "summary": { "type": "string", "description": "Concise alert summary." },
+        "details": { "type": "string", "description": "Extended diagnostic details for admin review." },
+        "dailyPointsSnapshot": { "type": "integer", "description": "Student's daily points earned when the alert triggered." },
+        "totalPointsSnapshot": { "type": "integer", "description": "Student's total points balance when the alert triggered." },
+        "dateKey": { "type": "string", "description": "IST date key YYYY-MM-DD." },
+        "reviewedByUid": { "type": "string", "description": "UID of admin who reviewed or dismissed the alert." },
+        "reviewedAt": { "type": "string", "format": "date-time", "description": "Timestamp of admin review." },
+        "resolutionNote": { "type": "string", "description": "Optional admin triage note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when alert was logged." }
+      },
+      "required": ["alertId", "uid", "studentName", "alertType", "severity", "status", "summary", "dailyPointsSnapshot", "totalPointsSnapshot", "dateKey", "createdAt"]
+    },
+    "PhoneRegistryRecord": {
+      "title": "PhoneRegistryRecord",
+      "description": "Privacy-preserving global uniqueness lock mapping salted SHA-256 phone hashes to a single student account.",
+      "type": "object",
+      "properties": {
+        "phoneHash": { "type": "string", "description": "64-char lowercase hex SHA-256 hash matching document ID." },
+        "uid": { "type": "string", "description": "Owning student UID." },
+        "verified": { "type": "boolean", "description": "True once the owning student completes Firebase SMS OTP verification." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when phone hash was claimed." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when phone verification status was updated." }
+      },
+      "required": ["phoneHash", "uid", "verified", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -462,6 +621,10 @@
     "/students/{uid}/practice_attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/PracticeAttempt" },
       "description": "Private 10-question, 5-minute Small Practice Tournament participation receipts (+1 pt each) owned strictly by {uid}."
+    },
+    "/students/{uid}/streak_checkins/{dateKey}": {
+      "schema": { "$ref": "#/entities/StreakCheckIn" },
+      "description": "Private immutable daily streak check-in and milestone bonus receipts owned strictly by {uid}."
     },
     "/students/{uid}/support_messages/{messageId}": {
       "schema": { "$ref": "#/entities/SupportMessage" },
@@ -510,6 +673,22 @@
     "/referrals/{referredUid}": {
       "schema": { "$ref": "#/entities/ReferralRecord" },
       "description": "One-per-friend referral record enforcing no self-referral, first-quiz qualification, and atomic +100 point credit to referrer."
+    },
+    "/students/{uid}/point_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/PointLedgerEntry" },
+      "description": "Immutable append-only point credit/debit history owned by {uid} and auditable by authorized admins."
+    },
+    "/institutions/{institutionId}": {
+      "schema": { "$ref": "#/entities/InstitutionDirectoryEntry" },
+      "description": "Public directory of Tamil Nadu schools and colleges across all 38 districts readable by signed-in users and extensible by non-banned students."
+    },
+    "/security_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SecurityAlert" },
+      "description": "Real-time fraud, 500-point daily cap, compromised device, and exam anti-cheat alerts triaged strictly by authorized admins."
+    },
+    "/phone_registry/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneRegistryRecord" },
+      "description": "Global one-phone-number-per-account registry keyed by salted SHA-256 hash (exact get only; no public list)."
     }
   }
 }

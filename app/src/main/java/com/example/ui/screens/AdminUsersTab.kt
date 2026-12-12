@@ -23,11 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stars
@@ -40,6 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,21 +64,32 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.InstitutionDirectoryEntry
+import com.example.data.InstitutionType
 import com.example.data.StudentProfile
+import com.example.data.TamilNaduDistricts
 import com.example.data.TournamentSettings
+import com.example.ui.components.DistrictPickerDialog
+import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.ErrorCrimson
+import com.example.ui.theme.PodiumGold
 import com.example.ui.theme.VerifiedEmerald
 import com.example.viewmodel.UiState
 
 private enum class StudentFilter(val label: String) {
     ALL("All • அனைத்தும்"),
+    SCHOOLS("Schools"),
+    COLLEGES("Colleges"),
+    ASPIRANTS("Govt Aspirants"),
     MANAGED("Managed • நகல்"),
     BANNED("Banned")
 }
 
 private sealed interface ActiveUserDialog {
     data class EditProfile(val student: StudentProfile) : ActiveUserDialog
+    data class EditStreak(val student: StudentProfile) : ActiveUserDialog
     data class AdjustPoints(val student: StudentProfile) : ActiveUserDialog
     data class ToggleBan(val student: StudentProfile) : ActiveUserDialog
     data class CreateOrCloneDuplicate(val cloneSource: StudentProfile?) : ActiveUserDialog
@@ -86,6 +101,7 @@ private sealed interface ActiveUserDialog {
 @Composable
 fun AdminUsersTab(
     studentsState: UiState<List<StudentProfile>>,
+    institutions: List<InstitutionDirectoryEntry> = emptyList(),
     currentAdminUid: String,
     upcomingDateKey: String,
     tournamentSettings: TournamentSettings,
@@ -97,9 +113,21 @@ fun AdminUsersTab(
         displayName: String,
         schoolName: String,
         gradeLevel: String,
+        district: String?,
+        institutionType: String?,
+        phoneNumber: String?,
+        address: String?,
         reason: String?,
         onDone: () -> Unit
     ) -> Unit,
+    onEditStreak: (
+        uid: String,
+        currentStreak: Long,
+        bestStreak: Long,
+        resetStreak: Boolean,
+        reason: String?,
+        onDone: () -> Unit
+    ) -> Unit = { _, _, _, _, _, onDone -> onDone() },
     onAdjustPoints: (
         uid: String,
         pointsDelta: Long,
@@ -143,30 +171,47 @@ fun AdminUsersTab(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(StudentFilter.ALL) }
+    var selectedDistrict by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDistrictFilterDialog by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<ActiveUserDialog?>(null) }
 
     val allStudents = (studentsState as? UiState.Success)?.data.orEmpty()
     val filterCounts = remember(allStudents) {
         mapOf(
             StudentFilter.ALL to allStudents.size,
+            StudentFilter.SCHOOLS to allStudents.count {
+                !InstitutionType.isGovtAspirant(it.institutionType, it.schoolName) &&
+                    it.institutionType != InstitutionType.COLLEGE
+            },
+            StudentFilter.COLLEGES to allStudents.count { it.institutionType == InstitutionType.COLLEGE },
+            StudentFilter.ASPIRANTS to allStudents.count { InstitutionType.isGovtAspirant(it.institutionType, it.schoolName) },
             StudentFilter.MANAGED to allStudents.count { it.managedByAdmin },
             StudentFilter.BANNED to allStudents.count { it.banned }
         )
     }
 
-    val filteredStudents = remember(allStudents, searchQuery, filter) {
+    val filteredStudents = remember(allStudents, searchQuery, filter, selectedDistrict) {
         val q = searchQuery.trim()
+        val canonicalDistrict = selectedDistrict?.let { TamilNaduDistricts.findByName(it)?.englishName ?: it }
         allStudents.filter { s ->
+            val isAspirant = InstitutionType.isGovtAspirant(s.institutionType, s.schoolName)
             val matchesFilter = when (filter) {
                 StudentFilter.ALL -> true
+                StudentFilter.SCHOOLS -> !isAspirant && s.institutionType != InstitutionType.COLLEGE
+                StudentFilter.COLLEGES -> s.institutionType == InstitutionType.COLLEGE
+                StudentFilter.ASPIRANTS -> isAspirant
                 StudentFilter.MANAGED -> s.managedByAdmin
                 StudentFilter.BANNED -> s.banned
             }
+            val matchesDistrict = canonicalDistrict == null ||
+                (TamilNaduDistricts.findByName(s.district)?.englishName ?: s.district.orEmpty())
+                    .equals(canonicalDistrict, ignoreCase = true)
             val matchesQuery = q.isEmpty() ||
                 s.displayName.contains(q, ignoreCase = true) ||
                 s.schoolName.contains(q, ignoreCase = true) ||
+                s.district.orEmpty().contains(q, ignoreCase = true) ||
                 s.uid.contains(q, ignoreCase = true)
-            matchesFilter && matchesQuery
+            matchesFilter && matchesDistrict && matchesQuery
         }
     }
 
@@ -256,24 +301,75 @@ fun AdminUsersTab(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(StudentFilter.entries) { item ->
-                    val count = filterCounts[item] ?: 0
-                    FilterChip(
-                        selected = filter == item,
-                        onClick = { filter = item },
-                        label = {
-                            Text(
-                                text = "${item.label} ($count)",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ArenaNavyDeep,
-                            selectedLabelColor = Color.White
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { showDistrictFilterDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedDistrict != null) ArenaNavyDeep else MaterialTheme.colorScheme.outline
                         ),
-                        modifier = Modifier.testTag("admin_users_filter_${item.name.lowercase()}")
-                    )
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_users_district_filter_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = if (selectedDistrict != null) ArenaNavyDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = selectedDistrict?.let { dist ->
+                                "District: ${TamilNaduDistricts.findByName(dist)?.bilingualLabel() ?: dist}"
+                            } ?: "Filter by TN District • மாவட்டம்",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selectedDistrict != null) ArenaNavyDeep else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (selectedDistrict != null) {
+                        IconButton(
+                            onClick = { selectedDistrict = null },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("admin_users_clear_district_button")
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear District Filter")
+                        }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(StudentFilter.entries) { item ->
+                        val count = filterCounts[item] ?: 0
+                        FilterChip(
+                            selected = filter == item,
+                            onClick = { filter = item },
+                            label = {
+                                Text(
+                                    text = "${item.label} ($count)",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ArenaNavyDeep,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("admin_users_filter_${item.name.lowercase()}")
+                        )
+                    }
                 }
             }
         }
@@ -348,6 +444,7 @@ fun AdminUsersTab(
                             isEnrolledInLobby = student.uid in enrolledLobbyUids,
                             busy = busy,
                             onEditProfile = { activeDialog = ActiveUserDialog.EditProfile(student) },
+                            onEditStreak = { activeDialog = ActiveUserDialog.EditStreak(student) },
                             onAdjustPoints = { activeDialog = ActiveUserDialog.AdjustPoints(student) },
                             onToggleBan = { activeDialog = ActiveUserDialog.ToggleBan(student) },
                             onClone = { activeDialog = ActiveUserDialog.CreateOrCloneDuplicate(cloneSource = student) },
@@ -362,18 +459,49 @@ fun AdminUsersTab(
         item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
+    if (showDistrictFilterDialog) {
+        DistrictPickerDialog(
+            selectedDistrict = selectedDistrict,
+            allowClear = true,
+            onSelectDistrict = { selectedDistrict = it },
+            onDismiss = { showDistrictFilterDialog = false }
+        )
+    }
+
     when (val dialog = activeDialog) {
         is ActiveUserDialog.EditProfile -> {
             EditStudentProfileDialog(
                 student = dialog.student,
+                institutions = institutions,
                 busy = busy,
                 onDismiss = { activeDialog = null },
-                onSave = { name, school, grade, reason ->
+                onSave = { name, school, grade, district, institutionType, phone, address, reason ->
                     onEditProfile(
                         dialog.student.uid,
                         name,
                         school,
                         grade,
+                        district,
+                        institutionType,
+                        phone,
+                        address,
+                        reason
+                    ) { activeDialog = null }
+                }
+            )
+        }
+
+        is ActiveUserDialog.EditStreak -> {
+            EditStudentStreakDialog(
+                student = dialog.student,
+                busy = busy,
+                onDismiss = { activeDialog = null },
+                onSave = { currentStreak, bestStreak, resetStreak, reason ->
+                    onEditStreak(
+                        dialog.student.uid,
+                        currentStreak,
+                        bestStreak,
+                        resetStreak,
                         reason
                     ) { activeDialog = null }
                 }
@@ -485,6 +613,7 @@ private fun AdminStudentCard(
     isEnrolledInLobby: Boolean,
     busy: Boolean,
     onEditProfile: () -> Unit,
+    onEditStreak: () -> Unit,
     onAdjustPoints: () -> Unit,
     onToggleBan: () -> Unit,
     onClone: () -> Unit,
@@ -514,23 +643,12 @@ private fun AdminStudentCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (student.banned) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.primaryContainer
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (student.banned) ErrorCrimson else MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                StudentAvatar(
+                    profilePictureUrl = student.profilePictureUrl,
+                    displayName = student.displayName.ifBlank { "S" },
+                    size = 44.dp,
+                    borderColor = if (student.banned) ErrorCrimson else MaterialTheme.colorScheme.outline
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -570,11 +688,34 @@ private fun AdminStudentCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "UID: ${student.uid.take(12)}…",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "UID: ${student.uid.take(12)}… • Phone: ${student.phoneNumber?.ifBlank { "—" } ?: "—"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!student.phoneNumber.isNullOrBlank()) {
+                            AdminStatusPill(
+                                text = if (student.hasVerifiedPhoneNumber) "OTP ✓" else "Unverified",
+                                color = if (student.hasVerifiedPhoneNumber) VerifiedEmerald else PodiumGold
+                            )
+                        }
+                    }
+                    if (!student.address.isNullOrBlank()) {
+                        Text(
+                            text = "Address: ${student.address}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Surface(
@@ -603,11 +744,41 @@ private fun AdminStudentCard(
             }
 
             // Status Badges Row
+            val isAspirant = InstitutionType.isGovtAspirant(student.institutionType, student.schoolName)
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                item {
+                    AdminStatusPill(
+                        text = "🔥 ${student.currentStreak}d (Best ${student.bestStreak}d)",
+                        color = ChampionshipGold
+                    )
+                }
+                if (!student.district.isNullOrBlank()) {
+                    item {
+                        AdminStatusPill(
+                            text = student.district.orEmpty(),
+                            color = ArenaNavyDeep
+                        )
+                    }
+                }
+                if (isAspirant) {
+                    item {
+                        AdminStatusPill(
+                            text = "GOVT ASPIRANT",
+                            color = VerifiedEmerald
+                        )
+                    }
+                } else if (student.institutionType == InstitutionType.COLLEGE) {
+                    item {
+                        AdminStatusPill(
+                            text = "COLLEGE",
+                            color = ArenaNavyDeep
+                        )
+                    }
+                }
                 if (student.managedByAdmin) {
                     item {
                         AdminStatusPill(
@@ -666,13 +837,13 @@ private fun AdminStudentCard(
             // Dedicated Admin CRUD Quick Controls (>= 48dp touch targets)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
                     onClick = onEditProfile,
                     enabled = !busy,
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -681,10 +852,31 @@ private fun AdminStudentCard(
                     Icon(
                         imageVector = Icons.Filled.Edit,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Profile", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = onEditStreak,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.85f)),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("admin_edit_streak_${student.uid}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = ChampionshipGold,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Streak", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 Button(
@@ -695,7 +887,7 @@ private fun AdminStudentCard(
                         containerColor = ArenaNavyDeep,
                         contentColor = Color.White
                     ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -704,10 +896,10 @@ private fun AdminStudentCard(
                     Icon(
                         imageVector = Icons.Filled.Stars,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Points", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Points", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -718,9 +910,9 @@ private fun AdminStudentCard(
                         1.dp,
                         if (student.banned) VerifiedEmerald else ErrorCrimson.copy(alpha = 0.75f)
                     ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.95f)
                         .heightIn(min = 48.dp)
                         .testTag("admin_toggle_ban_${student.uid}")
                 ) {
@@ -728,12 +920,12 @@ private fun AdminStudentCard(
                         imageVector = if (student.banned) Icons.Filled.CheckCircle else Icons.Filled.Block,
                         contentDescription = null,
                         tint = if (student.banned) VerifiedEmerald else ErrorCrimson,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = if (student.banned) "Unban" else "Ban",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (student.banned) VerifiedEmerald else ErrorCrimson,
                         maxLines = 1

@@ -261,7 +261,7 @@ fun SupportChatScreen(
                                                     }
                                                 }
                                                 Text(
-                                                    text = "GK League உதவிக்குழுவுடன் பேசுங்கள்",
+                                                    text = "Vinaval உதவிக்குழுவுடன் பேசுங்கள்",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     textAlign = TextAlign.Center
@@ -457,7 +457,7 @@ private fun SupportMessageBubble(message: SupportMessage) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isStudent) "நீங்கள் • ${message.topic}" else "GK League உதவிக்குழு",
+                        text = if (isStudent) "நீங்கள் • ${message.topic}" else "Vinaval உதவிக்குழு",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isStudent) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.primary

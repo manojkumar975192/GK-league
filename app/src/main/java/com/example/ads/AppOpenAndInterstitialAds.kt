@@ -58,6 +58,10 @@ object FullScreenAdCoordinator {
     fun canShowPostLoginInterstitial(): Boolean {
         return !isShowingAd && !isQuizActive
     }
+
+    fun canShowPostTestInterstitial(): Boolean {
+        return !isShowingAd && !isQuizActive
+    }
 }
 
 /**
@@ -281,6 +285,11 @@ class InterstitialAdController(private val context: Context) {
     }
 
     /**
+     * Returns true if a loaded interstitial ad is immediately ready to display.
+     */
+    fun isAdReady(): Boolean = interstitialAd != null
+
+    /**
      * Shows the post-login interstitial once right after login completes. If still loading,
      * displays automatically if it arrives within a short 5-second window; never blocks Home.
      */
@@ -293,6 +302,79 @@ class InterstitialAdController(private val context: Context) {
             tryFulfillPendingPostLoginShow()
         } else {
             preload(force = false)
+        }
+    }
+
+    /**
+     * Shows a preloaded full-screen interstitial right after any test or tournament is submitted,
+     * before revealing the Results screen.
+     *
+     * If no ad is loaded yet, another full-screen ad is already showing, or the host Activity
+     * cannot display dialogs, this skips gracefully with zero delay, invokes [onProceed] right
+     * away, and starts preloading in the background for the next test.
+     */
+    fun showAfterTestCompletion(activity: Activity?, onProceed: () -> Unit) {
+        var proceeded = false
+        val proceedOnce = {
+            if (!proceeded) {
+                proceeded = true
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    onProceed()
+                } else {
+                    mainHandler.post { onProceed() }
+                }
+            }
+        }
+
+        val ad = interstitialAd
+        if (
+            ad == null ||
+            activity == null ||
+            activity.isFinishing ||
+            activity.isDestroyed ||
+            FullScreenAdCoordinator.isShowingAd
+        ) {
+            if (ad == null) {
+                preload(force = false)
+            }
+            proceedOnce()
+            return
+        }
+
+        pendingPostLoginShow = false
+        postLoginActivityProvider = null
+        interstitialAd = null
+
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                FullScreenAdCoordinator.markAdShowing()
+            }
+
+            override fun onAdDismissedFullScreenContent() {
+                FullScreenAdCoordinator.markAdDismissed()
+                proceedOnce()
+                preload(force = true)
+            }
+
+            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                FullScreenAdCoordinator.markAdDismissed()
+                Log.w(
+                    FULL_SCREEN_AD_TAG,
+                    "Post-test Interstitial ad failed to show (${adError.code}): ${adError.message}"
+                )
+                proceedOnce()
+                preload(force = true)
+            }
+        }
+
+        try {
+            FullScreenAdCoordinator.markAdShowing()
+            ad.show(activity)
+        } catch (e: Exception) {
+            FullScreenAdCoordinator.markAdDismissed()
+            Log.e(FULL_SCREEN_AD_TAG, "Exception showing Post-test Interstitial ad", e)
+            proceedOnce()
+            preload(force = true)
         }
     }
 

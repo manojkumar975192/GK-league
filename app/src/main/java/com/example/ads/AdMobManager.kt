@@ -72,10 +72,13 @@ import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 private const val TAG = "GKLeagueAds"
 
@@ -178,27 +181,30 @@ object AdMobInitializer {
             }
         }, 3_000L)
 
-        try {
-            val requestConfigBuilder = RequestConfiguration.Builder()
-            if (BuildConfig.DEBUG) {
-                // Register emulator as a test device and avoid restrictive content-rating
-                // filters that can cause NO_FILL on Google's test rewarded video inventory.
-                requestConfigBuilder.setTestDeviceIds(listOf(AdRequest.DEVICE_ID_EMULATOR))
-            } else {
-                requestConfigBuilder.setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
-            }
-            MobileAds.setRequestConfiguration(requestConfigBuilder.build())
-            MobileAds.initialize(context.applicationContext) {
-                val mode = if (AdUnitIds.isUsingTestIds) "test" else "live"
-                Log.d(
-                    TAG,
-                    "Google Mobile Ads SDK initialized ($mode ads active; liveSecretsConfigured=${AdUnitIds.hasLiveIdsConfigured})."
-                )
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val appContext = context.applicationContext
+                val requestConfigBuilder = RequestConfiguration.Builder()
+                if (BuildConfig.DEBUG) {
+                    // Register emulator as a test device and avoid restrictive content-rating
+                    // filters that can cause NO_FILL on Google's test rewarded video inventory.
+                    requestConfigBuilder.setTestDeviceIds(listOf(AdRequest.DEVICE_ID_EMULATOR))
+                } else {
+                    requestConfigBuilder.setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                }
+                MobileAds.setRequestConfiguration(requestConfigBuilder.build())
+                MobileAds.initialize(appContext) {
+                    val mode = if (AdUnitIds.isUsingTestIds) "test" else "live"
+                    Log.d(
+                        TAG,
+                        "Google Mobile Ads SDK initialized ($mode ads active; liveSecretsConfigured=${AdUnitIds.hasLiveIdsConfigured})."
+                    )
+                    markInitializedAndFlush()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize MobileAds SDK", e)
                 markInitializedAndFlush()
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize MobileAds SDK", e)
-            markInitializedAndFlush()
         }
     }
 
@@ -692,47 +698,73 @@ fun BannerAdSlot(
                 val measuredWidthDp = maxWidth.value.toInt()
                 if (measuredWidthDp > 0) {
                     val adWidthDp = measuredWidthDp.coerceAtLeast(280)
-                    val adSize = remember(context, adWidthDp) {
-                        AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, adWidthDp)
-                    }
-                    val minHeightDp = adSize.height.coerceAtLeast(50).dp
+                    if (!isSdkReady) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (!pinned) {
+                                Text(
+                                    text = stringResource(R.string.ad_label_sponsored),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "விளம்பரம் ஏற்றப்படுகிறது...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val adSize = remember(context, adWidthDp) {
+                            AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, adWidthDp)
+                        }
+                        val minHeightDp = adSize.height.coerceAtLeast(50).dp
 
-                    var adLoaded by remember(adSize) { mutableStateOf(false) }
-                    var adLoadFailed by remember(adSize) { mutableStateOf(false) }
-                    var lastErrorCode by remember(adSize) { mutableStateOf<Int?>(null) }
-                    var retryNonce by remember(adSize) { mutableIntStateOf(0) }
+                        var adLoaded by remember(adSize) { mutableStateOf(false) }
+                        var adLoadFailed by remember(adSize) { mutableStateOf(false) }
+                        var lastErrorCode by remember(adSize) { mutableStateOf<Int?>(null) }
+                        var retryNonce by remember(adSize) { mutableIntStateOf(0) }
 
-                    val adView = remember(context, adSize) {
-                        AdView(context).apply {
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                Gravity.CENTER
-                            )
-                            isNestedScrollingEnabled = false
-                            overScrollMode = View.OVER_SCROLL_NEVER
-                            setAdSize(adSize)
-                            adUnitId = AdUnitIds.BANNER
-                            adListener = object : AdListener() {
-                                override fun onAdFailedToLoad(error: LoadAdError) {
-                                    adLoaded = false
-                                    adLoadFailed = true
-                                    lastErrorCode = error.code
-                                    Log.w(TAG, "Banner ad failed to load (${error.code}): ${error.message}")
-                                }
+                        val adView = remember(context, adSize) {
+                            AdView(context).apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    Gravity.CENTER
+                                )
+                                isNestedScrollingEnabled = false
+                                overScrollMode = View.OVER_SCROLL_NEVER
+                                setAdSize(adSize)
+                                adUnitId = AdUnitIds.BANNER
+                                adListener = object : AdListener() {
+                                    override fun onAdFailedToLoad(error: LoadAdError) {
+                                        adLoaded = false
+                                        adLoadFailed = true
+                                        lastErrorCode = error.code
+                                        Log.w(TAG, "Banner ad failed to load (${error.code}): ${error.message}")
+                                    }
 
-                                override fun onAdLoaded() {
-                                    adLoaded = true
-                                    adLoadFailed = false
-                                    lastErrorCode = null
-                                    Log.d(TAG, "Banner ad loaded (${adSize.width}x${adSize.height}dp).")
+                                    override fun onAdLoaded() {
+                                        adLoaded = true
+                                        adLoadFailed = false
+                                        lastErrorCode = null
+                                        Log.d(TAG, "Banner ad loaded (${adSize.width}x${adSize.height}dp).")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    LaunchedEffect(adView, isSdkReady, retryNonce) {
-                        if (isSdkReady) {
+                        LaunchedEffect(adView, retryNonce) {
                             adLoadFailed = false
                             try {
                                 adView.loadAd(AdRequest.Builder().build())
@@ -741,29 +773,28 @@ fun BannerAdSlot(
                                 Log.e(TAG, "Failed to request banner ad", e)
                             }
                         }
-                    }
 
-                    DisposableEffect(lifecycleOwner, adView) {
-                        val observer = LifecycleEventObserver { _, event ->
-                            when (event) {
-                                Lifecycle.Event.ON_PAUSE -> adView.pause()
-                                Lifecycle.Event.ON_RESUME -> adView.resume()
-                                else -> Unit
+                        DisposableEffect(lifecycleOwner, adView) {
+                            val observer = LifecycleEventObserver { _, event ->
+                                when (event) {
+                                    Lifecycle.Event.ON_PAUSE -> adView.pause()
+                                    Lifecycle.Event.ON_RESUME -> adView.resume()
+                                    else -> Unit
+                                }
+                            }
+                            lifecycleOwner.lifecycle.addObserver(observer)
+                            onDispose {
+                                lifecycleOwner.lifecycle.removeObserver(observer)
+                                (adView.parent as? ViewGroup)?.removeView(adView)
+                                adView.destroy()
                             }
                         }
-                        lifecycleOwner.lifecycle.addObserver(observer)
-                        onDispose {
-                            lifecycleOwner.lifecycle.removeObserver(observer)
-                            (adView.parent as? ViewGroup)?.removeView(adView)
-                            adView.destroy()
-                        }
-                    }
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                         if (!pinned) {
                             Text(
                                 text = stringResource(R.string.ad_label_sponsored),
@@ -844,6 +875,7 @@ fun BannerAdSlot(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

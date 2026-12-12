@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Refresh
@@ -73,10 +74,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DailyExamRules
+import com.example.data.DualRankedEntry
+import com.example.data.InstitutionDirectoryEntry
+import com.example.data.InstitutionDirectoryUtils
+import com.example.data.InstitutionType
+import com.example.data.LeaderboardFilterEngine
+import com.example.data.LeaderboardFilterState
 import com.example.data.LeagueTimeUtils
 import com.example.data.MonthlyRanking
+import com.example.data.TamilNaduDistricts
+import com.example.data.TournamentScheduleEngine
+import com.example.data.TournamentScheduleState
 import com.example.data.TournamentSubmission
+import com.example.ui.components.DualStateRankBadge
+import com.example.ui.components.LeaderboardFilterBar
+import com.example.ui.components.TournamentResultStatusBanner
 import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.PastelGradients
 import com.example.ui.theme.PodiumBronze
 import com.example.ui.theme.PodiumGold
@@ -111,9 +125,13 @@ fun LeaderboardScreen(
     currentMonthKey: String,
     selectedMonthKey: String,
     selectedMonthOffset: Int,
+    scheduleState: TournamentScheduleState = TournamentScheduleEngine.evaluate(),
+    isAdmin: Boolean = false,
+    onAdminEditLeaderboardEntry: ((entry: TournamentSubmission, displayRank: Int) -> Unit)? = null,
     top100CurrentMonthState: UiState<List<MonthlyRanking>>,
     dailyState: UiState<List<TournamentSubmission>>,
     monthlyState: UiState<List<MonthlyRanking>>,
+    institutionDirectory: List<InstitutionDirectoryEntry> = emptyList(),
     onStepMonth: (deltaMonthsBack: Int) -> Unit,
     onRetryMonthly: () -> Unit,
     onRetryTop100: () -> Unit
@@ -121,6 +139,27 @@ fun LeaderboardScreen(
     // Default tab: 0 = Top 100 Current Month (முதல் 100), 1 = Monthly History (மாத வரலாறு), 2 = Daily Speed (இன்றைய வேகம்)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedDistrict by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedInstitution by rememberSaveable { mutableStateOf<String?>(null) }
+    var govtAspirantOnly by rememberSaveable { mutableStateOf(false) }
+
+    val filterState = LeaderboardFilterState(
+        selectedDistrict = selectedDistrict,
+        selectedInstitution = selectedInstitution,
+        govtAspirantOnly = govtAspirantOnly,
+        searchQuery = searchQuery
+    )
+    val isFiltered = filterState.hasAnyFilter
+    val clearAllFilters: () -> Unit = {
+        searchQuery = ""
+        selectedDistrict = null
+        selectedInstitution = null
+        govtAspirantOnly = false
+    }
+
+    val directoryIndex = remember(institutionDirectory) {
+        LeaderboardFilterEngine.buildNameToDistrictIndex(institutionDirectory)
+    }
 
     val currentMonthTitle = remember(currentMonthKey) {
         LeagueTimeUtils.prettyMonthForKey(currentMonthKey)
@@ -135,29 +174,75 @@ fun LeaderboardScreen(
         val list = (monthlyState as? UiState.Success)?.data.orEmpty()
         list.mapIndexed { idx, item -> IndexedMonthlyEntry(rank = idx + 1, entry = item) }
     }
-    val filteredMonthly = remember(indexedMonthly, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) indexedMonthly
-        else indexedMonthly.filter {
-            it.entry.studentName.contains(trimmedQuery, ignoreCase = true) ||
-                it.entry.schoolName.contains(trimmedQuery, ignoreCase = true)
-        }
+    val filteredMonthly: List<DualRankedEntry<MonthlyRanking>> = remember(indexedMonthly, filterState, directoryIndex) {
+        LeaderboardFilterEngine.applyFilters(
+            rankedEntries = indexedMonthly.map { it.rank to it.entry },
+            filter = filterState,
+            directoryByNormalizedName = directoryIndex,
+            studentNameOf = { it.studentName },
+            schoolNameOf = { it.schoolName },
+            districtOf = { it.district },
+            institutionTypeOf = { it.institutionType }
+        )
     }
 
     val indexedDaily = remember(dailyState) {
         val list = (dailyState as? UiState.Success)?.data.orEmpty()
         list.mapIndexed { idx, item -> IndexedDailyEntry(rank = idx + 1, entry = item) }
     }
-    val filteredDaily = remember(indexedDaily, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) indexedDaily
-        else indexedDaily.filter {
-            it.entry.studentName.contains(trimmedQuery, ignoreCase = true) ||
-                it.entry.schoolName.contains(trimmedQuery, ignoreCase = true)
+    val filteredDaily: List<DualRankedEntry<TournamentSubmission>> = remember(indexedDaily, filterState, directoryIndex) {
+        LeaderboardFilterEngine.applyFilters(
+            rankedEntries = indexedDaily.map { it.rank to it.entry },
+            filter = filterState,
+            directoryByNormalizedName = directoryIndex,
+            studentNameOf = { it.studentName },
+            schoolNameOf = { it.schoolName },
+            districtOf = { it.district },
+            institutionTypeOf = { it.institutionType }
+        )
+    }
+
+    val activeTabExtraInstitutions = remember(selectedTab, top100CurrentMonthState, indexedMonthly, indexedDaily, directoryIndex) {
+        val pairs: List<Triple<String, String?, String?>> = when (selectedTab) {
+            0 -> (top100CurrentMonthState as? UiState.Success)?.data.orEmpty()
+                .map { Triple(it.schoolName, it.district, it.institutionType) }
+            1 -> indexedMonthly.map { Triple(it.entry.schoolName, it.entry.district, it.entry.institutionType) }
+            else -> indexedDaily.map { Triple(it.entry.schoolName, it.entry.district, it.entry.institutionType) }
+        }
+        pairs.mapNotNull { (school, dist, type) ->
+            val clean = school.trim()
+            if (clean.length < 2 || InstitutionType.isGovtAspirant(type, clean)) return@mapNotNull null
+            val resolvedDist = LeaderboardFilterEngine.resolveDistrict(dist, clean, directoryIndex).ifBlank { "Chennai" }
+            InstitutionDirectoryEntry(
+                institutionId = InstitutionDirectoryUtils.buildInstitutionId(resolvedDist, clean),
+                name = clean,
+                type = type ?: InstitutionType.SCHOOL,
+                district = resolvedDist,
+                normalizedKey = InstitutionDirectoryUtils.buildNormalizedKey(resolvedDist, clean),
+                verified = false
+            )
         }
     }
 
-    val pinnedSummary = remember(selectedTab, indexedMonthly, indexedDaily, currentUid, selectedMonthOffset, monthTitle) {
+    val isResultDeclaredToday = scheduleState.isResultDeclaredToday
+    val resultTimeLabel = scheduleState.settings.formattedResultTimeIst()
+
+    val pinnedSummary = remember(
+        selectedTab,
+        indexedMonthly,
+        filteredMonthly,
+        indexedDaily,
+        filteredDaily,
+        isFiltered,
+        currentUid,
+        selectedMonthOffset,
+        monthTitle,
+        isResultDeclaredToday,
+        resultTimeLabel
+    ) {
         if (selectedTab == 1) {
             val myRow = indexedMonthly.firstOrNull { it.entry.uid == currentUid }
+            val myFilteredRow = if (isFiltered) filteredMonthly.firstOrNull { it.item.uid == currentUid } else null
             if (myRow != null) {
                 val thirdPlaceScore = indexedMonthly.getOrNull(2)?.entry?.monthlyScore
                 val gapNote = when {
@@ -168,12 +253,22 @@ fun LeaderboardScreen(
                     }
                     else -> "தினசரி தேர்வுகளில் பங்கேற்று தரவரிசையை உயர்த்துங்கள்"
                 }
+                val displayRankText = if (myFilteredRow != null) "#${myFilteredRow.filteredRank}" else "#${myRow.rank}"
+                val rankTitle = if (myFilteredRow != null) {
+                    "எனது தரவரிசை • மாநிலம் #${myRow.rank}"
+                } else {
+                    "எனது மாதாந்திர தரவரிசை • ${myRow.entry.studentName}"
+                }
                 PinnedRankSummary(
-                    rankText = "#${myRow.rank}",
-                    title = "எனது மாதாந்திர தரவரிசை • ${myRow.entry.studentName}",
+                    rankText = displayRankText,
+                    title = rankTitle,
                     subtitle = "${myRow.entry.tournamentsPlayed} தேர்வுகள் • மொத்த நேரம் ${LeagueTimeUtils.formatCompactDuration(myRow.entry.totalDurationMillis)}",
                     primaryMetric = "${myRow.entry.monthlyScore} புள்ளி",
-                    secondaryMetric = if (myRow.rank <= 3) "முதல் 3 இடம்" else "இடம் #${myRow.rank}",
+                    secondaryMetric = when {
+                        myFilteredRow != null -> "வடிகட்டி #${myFilteredRow.filteredRank}"
+                        myRow.rank <= 3 -> "முதல் 3 இடம்"
+                        else -> "இடம் #${myRow.rank}"
+                    },
                     statusNote = gapNote,
                     isRanked = true
                 )
@@ -198,16 +293,36 @@ fun LeaderboardScreen(
             }
         } else {
             val myDaily = indexedDaily.firstOrNull { it.entry.uid == currentUid }
+            val myFilteredDaily = if (isFiltered) filteredDaily.firstOrNull { it.item.uid == currentUid } else null
             if (myDaily != null) {
                 val passed = myDaily.entry.passed || DailyExamRules.isPassed(myDaily.entry.score)
                 val tierPoints = DailyExamRules.rewardPointsForRank(myDaily.rank, passed)
+                val allocated = isResultDeclaredToday || myDaily.entry.pointsAllocated || myDaily.entry.pointsEarned > 0L
+                val effectivePts = if (myDaily.entry.pointsAllocated || myDaily.entry.pointsEarned > 0L) {
+                    myDaily.entry.pointsEarned
+                } else {
+                    tierPoints
+                }
+                val displayRankText = if (myFilteredDaily != null) "#${myFilteredDaily.filteredRank}" else "#${myDaily.rank}"
                 PinnedRankSummary(
-                    rankText = "#${myDaily.rank}",
-                    title = "இன்றைய எனது தரவரிசை • ${myDaily.entry.studentName}",
+                    rankText = displayRankText,
+                    title = when {
+                        myFilteredDaily != null -> "எனது தரவரிசை • மாநிலம் #${myDaily.rank}"
+                        allocated -> "இன்றைய இறுதித் தரவரிசை • ${myDaily.entry.studentName}"
+                        else -> "இன்றைய நேரலைத் தரவரிசை • ${myDaily.entry.studentName}"
+                    },
                     subtitle = "${if (passed) "தேர்ச்சி" else "தோல்வி"} • நேரம் ${LeagueTimeUtils.formatStopwatch(myDaily.entry.durationMillis)}",
                     primaryMetric = "${DailyExamRules.formatScore(myDaily.entry.score)}/${myDaily.entry.totalQuestions}",
-                    secondaryMetric = if (passed) "+$tierPoints புள்ளி" else "0 புள்ளி",
-                    statusNote = if (passed) "வேகத் தரவரிசை முன்னுரிமை பதிவுசெய்யப்பட்டது" else "தேர்ச்சிக்கு 12/20 மதிப்பெண் தேவை",
+                    secondaryMetric = when {
+                        !passed -> "0 புள்ளி"
+                        allocated -> "+$effectivePts புள்ளி ✓"
+                        else -> "எதிர்பார்ப்பு +$tierPoints"
+                    },
+                    statusNote = when {
+                        !passed -> "தேர்ச்சிக்கு 12/20 மதிப்பெண் தேவை"
+                        allocated -> "அதிகாரப்பூர்வ முடிவு ($resultTimeLabel) வெளியாகி புள்ளிகள் வழங்கப்பட்டன"
+                        else -> "இன்று $resultTimeLabel மணிக்கு இறுதித் தரவரிசைப்படி புள்ளிகள் கணக்கில் சேர்க்கப்படும்"
+                    },
                     isRanked = true
                 )
             } else {
@@ -217,7 +332,7 @@ fun LeaderboardScreen(
                     subtitle = "இன்றைய 20 வினா தேர்வை இன்னும் சமர்ப்பிக்கவில்லை",
                     primaryMetric = "—/20",
                     secondaryMetric = "நிலுவையில்",
-                    statusNote = "போட்டிப் பக்கத்தில் 10 நிமிடத் தேர்வை எழுதி 50 புள்ளிகள் வரை வெல்லுங்கள்",
+                    statusNote = "போட்டிப் பக்கத்தில் 10 நிமிடத் தேர்வை எழுதி $resultTimeLabel முடிவில் 50 புள்ளிகள் வரை வெல்லுங்கள்",
                     isRanked = false
                 )
             }
@@ -373,6 +488,26 @@ fun LeaderboardScreen(
                         .fillMaxWidth()
                         .testTag("leaderboard_search_input")
                 )
+
+                // District + School/College + Government Exam Aspirant Filters (shared across all 3 tabs)
+                val activeCounts: Pair<Int, Int>? = when (selectedTab) {
+                    1 -> if (monthlyState is UiState.Success) filteredMonthly.size to indexedMonthly.size else null
+                    2 -> if (dailyState is UiState.Success) filteredDaily.size to indexedDaily.size else null
+                    else -> null
+                }
+                LeaderboardFilterBar(
+                    filterState = filterState,
+                    directory = institutionDirectory,
+                    extraInstitutions = activeTabExtraInstitutions,
+                    shownCount = activeCounts?.first,
+                    totalCount = activeCounts?.second,
+                    testTagPrefix = "leaderboard_filter",
+                    onFilterChange = { updated ->
+                        selectedDistrict = updated.selectedDistrict
+                        selectedInstitution = updated.selectedInstitution
+                        govtAspirantOnly = updated.govtAspirantOnly
+                    }
+                )
             }
 
             if (selectedTab == 0) {
@@ -381,7 +516,9 @@ fun LeaderboardScreen(
                     currentMonthKey = currentMonthKey,
                     top100State = top100CurrentMonthState,
                     searchQuery = searchQuery,
-                    onClearSearch = { searchQuery = "" },
+                    filterState = filterState,
+                    institutionDirectory = institutionDirectory,
+                    onClearSearch = clearAllFilters,
                     onRetry = onRetryTop100,
                     modifier = Modifier
                         .weight(1f)
@@ -396,6 +533,15 @@ fun LeaderboardScreen(
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (selectedTab == 2) {
+                        item {
+                            TournamentResultStatusBanner(
+                                scheduleState = scheduleState,
+                                testTagPrefix = "daily_leaderboard_result_status"
+                            )
+                        }
+                    }
+
                     item {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -417,7 +563,7 @@ fun LeaderboardScreen(
                                     text = if (selectedTab == 1) {
                                         "மாதாந்திர வெற்றியாளர்கள்: $monthTitle மாதத்தில் அதிக புள்ளிகள் & விரைவான நேரத்தில் முதல் 3 இடங்களைப் பிடிக்கும் மாணவர்கள் சான்றிதழ் பெறுவர்."
                                     } else {
-                                        "பரிசு விதி (தேர்ச்சி ≥ 12): 1–10 இடம் = 50 புள்ளி • 11–20 = 20 • 21–30 = 10 • பிற தேர்ச்சி = 5 • தோல்வி = 0. சம மதிப்பெண்ணில் விரைவான நேரத்திற்கு முன்னுரிமை."
+                                        "பரிசு விதி (தேர்ச்சி ≥ 12 • முடிவு நேரம்: $resultTimeLabel): 1–10 இடம் = 50 புள்ளி • 11–20 = 20 • 21–30 = 10 • பிற தேர்ச்சி = 5 • தோல்வி = 0."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -458,12 +604,16 @@ fun LeaderboardScreen(
                             } else if (filteredMonthly.isEmpty()) {
                                 item {
                                     LeaderboardSearchEmptyState(
-                                        query = trimmedQuery,
-                                        onClearSearch = { searchQuery = "" }
+                                        query = trimmedQuery.ifBlank {
+                                            selectedDistrict?.let { TamilNaduDistricts.tamilLabelFor(it) }
+                                                ?: selectedInstitution
+                                                ?: if (govtAspirantOnly) "அரசுத் தேர்வு" else "வடிகட்டி"
+                                        },
+                                        onClearSearch = clearAllFilters
                                     )
                                 }
                             } else {
-                                if (!isSearching) {
+                                if (!isFiltered) {
                                     item {
                                         PodiumRow(
                                             first = indexedMonthly.getOrNull(0)?.entry?.let {
@@ -493,17 +643,29 @@ fun LeaderboardScreen(
 
                                 items(
                                     items = filteredMonthly,
-                                    key = { indexed -> indexed.entry.docId.ifBlank { "${indexed.entry.uid}_${indexed.rank}" } }
-                                ) { indexed ->
-                                    val item = indexed.entry
+                                    key = { dual -> dual.item.docId.ifBlank { "${dual.item.uid}_${dual.overallStateRank}" } }
+                                ) { dual ->
+                                    val item = dual.item
+                                    val displayRank = if (isFiltered) dual.filteredRank else dual.overallStateRank
                                     val isMe = item.uid == currentUid
+                                    val resolvedDist = LeaderboardFilterEngine.resolveDistrict(
+                                        explicitDistrict = item.district,
+                                        schoolName = item.schoolName,
+                                        directoryByNormalizedName = directoryIndex
+                                    )
+                                    val schoolLine = listOfNotNull(
+                                        item.schoolName.takeIf { it.isNotBlank() },
+                                        TamilNaduDistricts.tamilLabelFor(resolvedDist).takeIf { it.isNotBlank() }
+                                    ).joinToString(" • ")
                                     LeaderboardRowCard(
-                                        rank = indexed.rank,
+                                        rank = displayRank,
+                                        overallStateRank = dual.overallStateRank,
+                                        showStateRankPill = isFiltered,
                                         name = item.studentName,
-                                        school = item.schoolName,
+                                        school = schoolLine,
                                         metaLine = "${item.tournamentsPlayed} தேர்வுகள் • நேரம் ${LeagueTimeUtils.formatCompactDuration(item.totalDurationMillis)}",
                                         primaryMetric = "${item.monthlyScore} புள்ளி",
-                                        secondaryMetric = if (indexed.rank <= 3) "வெற்றியாளர்" else "போட்டியாளர்",
+                                        secondaryMetric = if (dual.overallStateRank <= 3) "வெற்றியாளர்" else "போட்டியாளர்",
                                         isCurrentUser = isMe
                                     )
                                 }
@@ -529,33 +691,46 @@ fun LeaderboardScreen(
                             } else if (filteredDaily.isEmpty()) {
                                 item {
                                     LeaderboardSearchEmptyState(
-                                        query = trimmedQuery,
-                                        onClearSearch = { searchQuery = "" }
+                                        query = trimmedQuery.ifBlank {
+                                            selectedDistrict?.let { TamilNaduDistricts.tamilLabelFor(it) }
+                                                ?: selectedInstitution
+                                                ?: if (govtAspirantOnly) "அரசுத் தேர்வு" else "வடிகட்டி"
+                                        },
+                                        onClearSearch = clearAllFilters
                                     )
                                 }
                             } else {
-                                if (!isSearching) {
+                                if (!isFiltered) {
                                     item {
                                         PodiumRow(
                                             first = indexedDaily.getOrNull(0)?.entry?.let {
+                                                val passed = it.passed || DailyExamRules.isPassed(it.score)
+                                                val pts = DailyExamRules.rewardPointsForRank(1, passed)
+                                                val allocated = isResultDeclaredToday || it.pointsAllocated || it.pointsEarned > 0L
                                                 PodiumEntry(
                                                     name = it.studentName,
                                                     primary = "${DailyExamRules.formatScore(it.score)}/${it.totalQuestions}",
-                                                    secondary = "+${DailyExamRules.rewardPointsForRank(1, it.passed || DailyExamRules.isPassed(it.score))} புள்ளி"
+                                                    secondary = if (!passed) "0 புள்ளி" else if (allocated) "+$pts புள்ளி ✓" else "எதிர்பார்ப்பு +$pts"
                                                 )
                                             },
                                             second = indexedDaily.getOrNull(1)?.entry?.let {
+                                                val passed = it.passed || DailyExamRules.isPassed(it.score)
+                                                val pts = DailyExamRules.rewardPointsForRank(2, passed)
+                                                val allocated = isResultDeclaredToday || it.pointsAllocated || it.pointsEarned > 0L
                                                 PodiumEntry(
                                                     name = it.studentName,
                                                     primary = "${DailyExamRules.formatScore(it.score)}/${it.totalQuestions}",
-                                                    secondary = "+${DailyExamRules.rewardPointsForRank(2, it.passed || DailyExamRules.isPassed(it.score))} புள்ளி"
+                                                    secondary = if (!passed) "0 புள்ளி" else if (allocated) "+$pts புள்ளி ✓" else "எதிர்பார்ப்பு +$pts"
                                                 )
                                             },
                                             third = indexedDaily.getOrNull(2)?.entry?.let {
+                                                val passed = it.passed || DailyExamRules.isPassed(it.score)
+                                                val pts = DailyExamRules.rewardPointsForRank(3, passed)
+                                                val allocated = isResultDeclaredToday || it.pointsAllocated || it.pointsEarned > 0L
                                                 PodiumEntry(
                                                     name = it.studentName,
                                                     primary = "${DailyExamRules.formatScore(it.score)}/${it.totalQuestions}",
-                                                    secondary = "+${DailyExamRules.rewardPointsForRank(3, it.passed || DailyExamRules.isPassed(it.score))} புள்ளி"
+                                                    secondary = if (!passed) "0 புள்ளி" else if (allocated) "+$pts புள்ளி ✓" else "எதிர்பார்ப்பு +$pts"
                                                 )
                                             }
                                         )
@@ -564,21 +739,43 @@ fun LeaderboardScreen(
 
                                 items(
                                     items = filteredDaily,
-                                    key = { indexed -> indexed.entry.docId.ifBlank { "${indexed.entry.uid}_${indexed.rank}" } }
-                                ) { indexed ->
-                                    val item = indexed.entry
+                                    key = { dual -> dual.item.docId.ifBlank { "${dual.item.uid}_${dual.overallStateRank}" } }
+                                ) { dual ->
+                                    val item = dual.item
+                                    val displayRank = if (isFiltered) dual.filteredRank else dual.overallStateRank
+                                    val stateRank = dual.overallStateRank
                                     val isMe = item.uid == currentUid
                                     val passed = item.passed || DailyExamRules.isPassed(item.score)
-                                    val tierPoints = DailyExamRules.rewardPointsForRank(indexed.rank, passed)
+                                    // Reward points always follow overall state rank
+                                    val tierPoints = DailyExamRules.rewardPointsForRank(stateRank, passed)
+                                    val allocated = isResultDeclaredToday || item.pointsAllocated || item.pointsEarned > 0L
+                                    val effectivePts = if (item.pointsAllocated || item.pointsEarned > 0L) item.pointsEarned else tierPoints
+                                    val resolvedDist = LeaderboardFilterEngine.resolveDistrict(
+                                        explicitDistrict = item.district,
+                                        schoolName = item.schoolName,
+                                        directoryByNormalizedName = directoryIndex
+                                    )
+                                    val schoolLine = listOfNotNull(
+                                        item.schoolName.takeIf { it.isNotBlank() },
+                                        TamilNaduDistricts.tamilLabelFor(resolvedDist).takeIf { it.isNotBlank() }
+                                    ).joinToString(" • ")
                                     LeaderboardRowCard(
-                                        rank = indexed.rank,
+                                        rank = displayRank,
+                                        overallStateRank = stateRank,
+                                        showStateRankPill = isFiltered,
                                         name = item.studentName,
-                                        school = item.schoolName,
+                                        school = schoolLine,
                                         metaLine = "${if (passed) "தேர்ச்சி" else "தோல்வி"} • நேரம் ${LeagueTimeUtils.formatStopwatch(item.durationMillis)}",
                                         primaryMetric = "${DailyExamRules.formatScore(item.score)}/${item.totalQuestions}",
-                                        secondaryMetric = if (passed) "+$tierPoints புள்ளி" else "0 புள்ளி",
+                                        secondaryMetric = when {
+                                            !passed -> "0 புள்ளி"
+                                            allocated -> "+$effectivePts புள்ளி ✓"
+                                            else -> "எதிர்பார்ப்பு +$tierPoints"
+                                        },
                                         isCurrentUser = isMe,
-                                        isFail = !passed
+                                        isFail = !passed,
+                                        showAdminEdit = isAdmin && onAdminEditLeaderboardEntry != null,
+                                        onAdminEdit = onAdminEditLeaderboardEntry?.let { cb -> { cb(item, stateRank) } }
                                     )
                                 }
                             }
@@ -912,13 +1109,18 @@ private fun PodiumColumn(
 @Composable
 private fun LeaderboardRowCard(
     rank: Int,
+    overallStateRank: Int = rank,
+    showStateRankPill: Boolean = false,
     name: String,
     school: String,
     metaLine: String,
     primaryMetric: String,
     secondaryMetric: String,
     isCurrentUser: Boolean,
-    isFail: Boolean = false
+    isFail: Boolean = false,
+    isPinnedRank: Boolean = false,
+    showAdminEdit: Boolean = false,
+    onAdminEdit: (() -> Unit)? = null
 ) {
     val rankBg = when {
         isFail -> MaterialTheme.colorScheme.errorContainer
@@ -969,7 +1171,7 @@ private fun LeaderboardRowCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -996,6 +1198,26 @@ private fun LeaderboardRowCard(
                             )
                         }
                     }
+                    if (isPinnedRank) {
+                        Surface(
+                            color = ChampionshipGold.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "PINNED",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ArenaNavyDeep,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                if (showStateRankPill) {
+                    DualStateRankBadge(
+                        overallStateRank = overallStateRank,
+                        modifier = Modifier.testTag("leaderboard_state_rank_pill_$overallStateRank")
+                    )
                 }
                 Text(
                     text = school,
@@ -1022,6 +1244,21 @@ private fun LeaderboardRowCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isFail) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (showAdminEdit && onAdminEdit != null) {
+                IconButton(
+                    onClick = onAdminEdit,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("leaderboard_row_${rank}_admin_edit_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Edit student leaderboard entry",
+                        tint = ArenaNavyDeep,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

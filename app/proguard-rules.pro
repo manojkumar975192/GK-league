@@ -1,21 +1,32 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# GK League Release Obfuscation & R8 Hardening Rules
+# Keep Firestore data models and annotations intact while obfuscating application logic.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,AnnotationDefault
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep all Firestore @Keep / @IgnoreExtraProperties models in com.example.data
+-keep @androidx.annotation.Keep class * { *; }
+-keep @com.google.firebase.firestore.IgnoreExtraProperties class * { *; }
+-keepclassmembers class com.example.data.** {
+    public <init>(...);
+    public <fields>;
+    public <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep AndroidX Credentials & Google Sign-In reflection entry points
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Keep Firebase App Check & Firestore serialization internals
+-keep class com.google.firebase.appcheck.** { *; }
+-keep class com.google.firebase.firestore.** { *; }
+
+# Keep Google Mobile Ads mediation & callback classes
+-keep public class com.google.android.gms.ads.** { public *; }
+
+# Strip verbose and debug logging in release APKs to prevent leaking internal flow
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

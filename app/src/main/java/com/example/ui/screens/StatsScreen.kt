@@ -24,7 +24,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TrendingUp
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DailyExamRules
 import com.example.data.StudentProfile
+import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.PastelGradients
 import com.example.viewmodel.CoachUiState
@@ -131,7 +134,7 @@ fun StatsScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "GK League மாணவர் அட்டை",
+                                            text = "Vinaval மாணவர் அட்டை",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White
                                         )
@@ -144,16 +147,82 @@ fun StatsScreen(
                                 )
                             }
 
-                            Text(
-                                text = student.displayName,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = student.schoolName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                StudentAvatar(
+                                    profilePictureUrl = student.profilePictureUrl,
+                                    displayName = student.displayName,
+                                    size = 58.dp,
+                                    borderColor = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.testTag("stats_student_avatar")
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = student.displayName,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = student.schoolName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Phone,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = student.phoneNumber?.takeIf { it.isNotBlank() } ?: "கைபேசி எண் இல்லை",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Home,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (student.hasValidAddress) "முகவரி சேமிக்கப்பட்டது" else "முகவரி இல்லை",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

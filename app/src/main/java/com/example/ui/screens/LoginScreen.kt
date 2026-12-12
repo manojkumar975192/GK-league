@@ -71,7 +71,6 @@ import com.example.R
 import com.example.data.PendingReferralStore
 import com.example.data.ReferralPolicy
 import com.example.data.attemptAutoSignIn
-import com.example.data.isValidEmailAddress
 import com.example.data.onGoogleSignInClicked
 import com.example.data.reloadCurrentUserEmailVerification
 import com.example.data.sendPasswordResetForEmail
@@ -79,6 +78,8 @@ import com.example.data.sendVerificationEmailToCurrentUser
 import com.example.data.signInWithEmailAccount
 import com.example.data.signOutUser
 import com.example.data.signUpWithEmailAccount
+import com.example.security.EmailDomainPolicy
+import com.example.security.EmailValidationResult
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.OnTrophyAmberContainer
 import com.example.ui.theme.OnVerifiedEmeraldContainer
@@ -156,7 +157,7 @@ fun LoginScreen(
     fun handleEmailAuthSubmit() {
         errorMessage = null
         infoMessage = null
-        val trimmedEmail = email.trim()
+        val emailCheck = EmailDomainPolicy.validate(email)
         if (authMode == EmailAuthMode.SIGN_UP) {
             val trimmedName = displayName.trim()
             when {
@@ -164,8 +165,8 @@ fun LoginScreen(
                     errorMessage = "மாணவர் பெயர் குறைந்தது 2 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்."
                     return
                 }
-                !isValidEmailAddress(trimmedEmail) -> {
-                    errorMessage = "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."
+                emailCheck is EmailValidationResult.Invalid -> {
+                    errorMessage = emailCheck.message
                     return
                 }
                 password.length < 6 -> {
@@ -181,12 +182,13 @@ fun LoginScreen(
                     return
                 }
             }
+            val normalizedEmail = (emailCheck as EmailValidationResult.Valid).normalizedEmail
             val normalizedReferralCode = referralCode.takeIf { it.isNotBlank() }
                 ?.let { ReferralPolicy.normalizeCode(it) }
             isEmailLoading = true
             signUpWithEmailAccount(
                 displayName = trimmedName,
-                email = trimmedEmail,
+                email = normalizedEmail,
                 password = password,
                 onSuccess = { registeredEmail, verificationSent ->
                     isEmailLoading = false
@@ -223,8 +225,8 @@ fun LoginScreen(
             )
         } else {
             when {
-                !isValidEmailAddress(trimmedEmail) -> {
-                    errorMessage = "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."
+                emailCheck is EmailValidationResult.Invalid -> {
+                    errorMessage = emailCheck.message
                     return
                 }
                 password.isEmpty() -> {
@@ -232,9 +234,10 @@ fun LoginScreen(
                     return
                 }
             }
+            val normalizedEmail = (emailCheck as EmailValidationResult.Valid).normalizedEmail
             isEmailLoading = true
             signInWithEmailAccount(
-                email = trimmedEmail,
+                email = normalizedEmail,
                 password = password,
                 onSuccess = { verified ->
                     isEmailLoading = false
@@ -281,7 +284,7 @@ fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_arena_hero_bw),
-                    contentDescription = "தமிழ் GK League உள்நுழைவு",
+                    contentDescription = "தமிழ் Vinaval உள்நுழைவு",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -326,17 +329,35 @@ fun LoginScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(50),
-                        contentColor = ArenaNavyDeep
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "${stringResource(R.string.app_name)} தமிழ்",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
+                        Surface(
+                            color = Color.Black,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_vinaval_icon_fg),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(50),
+                            contentColor = ArenaNavyDeep
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.app_name)} தமிழ்",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     Text(
                         text = stringResource(R.string.login_title),
@@ -705,7 +726,7 @@ private fun TournamentRulesDialog(onDismiss: () -> Unit) {
         textContentColor = MaterialTheme.colorScheme.onSurface,
         title = {
             Text(
-                text = "GK League போட்டி விதிமுறைகள்",
+                text = "Vinaval போட்டி விதிமுறைகள்",
                 style = MaterialTheme.typography.titleLarge
             )
         },

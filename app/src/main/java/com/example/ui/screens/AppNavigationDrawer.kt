@@ -29,8 +29,10 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,9 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.StudentProfile
-import com.example.ui.theme.ArenaNavyDeep
+import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.ChampionshipGold
-import com.example.ui.theme.DrawerSurfaceLight
 import com.example.ui.theme.PastelGradients
 
 enum class DrawerDestination(
@@ -80,9 +81,15 @@ enum class DrawerDestination(
         icon = Icons.Filled.Groups,
         testTag = "drawer_item_tournament_lobby"
     ),
+    PAID_TOURNAMENTS(
+        labelRes = R.string.drawer_paid_tournaments,
+        subtitle = "காலை 8 AM, மதியம் 3 PM & சிறப்புப் போட்டிகள்",
+        icon = Icons.Filled.EmojiEvents,
+        testTag = "drawer_item_paid_tournaments"
+    ),
     EDIT_PROFILE(
         labelRes = R.string.drawer_edit_profile,
-        subtitle = "பெயர், பள்ளி & வகுப்பு",
+        subtitle = "படம், கைபேசி எண் & முகவரி",
         icon = Icons.Filled.Person,
         testTag = "drawer_item_edit_profile"
     ),
@@ -97,6 +104,12 @@ enum class DrawerDestination(
         subtitle = "பரிசு அட்டைகள் & சான்றிதழ்",
         icon = Icons.Filled.CardGiftcard,
         testTag = "drawer_item_reward_store"
+    ),
+    STREAK_TRACKER(
+        labelRes = R.string.drawer_streak_tracker,
+        subtitle = "தினசரி (+1–+5) & மைல்கல் போனஸ்",
+        icon = Icons.Filled.LocalFireDepartment,
+        testTag = "drawer_item_streak_tracker"
     ),
     REFER_AND_EARN(
         labelRes = R.string.drawer_refer_earn,
@@ -122,6 +135,12 @@ enum class DrawerDestination(
         icon = Icons.AutoMirrored.Filled.HelpOutline,
         testTag = "drawer_item_help"
     ),
+    SETTINGS(
+        labelRes = R.string.drawer_settings,
+        subtitle = "ஒளி/இருள் முறை & வண்ணத் தீம்",
+        icon = Icons.Filled.Settings,
+        testTag = "drawer_item_settings"
+    ),
     ADMIN_CONSOLE(
         labelRes = R.string.drawer_admin_console,
         subtitle = "Users, Tournaments & Rewards",
@@ -132,12 +151,15 @@ enum class DrawerDestination(
 
 enum class DrawerOverlayScreen {
     TOURNAMENT_LOBBY,
+    PAID_TOURNAMENTS,
     EDIT_PROFILE,
     HISTORY,
+    STREAK_TRACKER,
     REFER_AND_EARN,
     RULES,
     CHAT_US,
     HELP,
+    SETTINGS,
     ADMIN_CONSOLE
 }
 
@@ -188,7 +210,7 @@ fun GKLeagueTopBar(
                 }
                 Surface(
                     onClick = onPointsClick,
-                    color = ArenaNavyDeep,
+                    color = MaterialTheme.colorScheme.primary,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .padding(end = 12.dp)
@@ -210,13 +232,13 @@ fun GKLeagueTopBar(
                             text = "$rewardPoints புள்ளி",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = DrawerSurfaceLight,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 titleContentColor = MaterialTheme.colorScheme.onSurface,
                 navigationIconContentColor = MaterialTheme.colorScheme.primary
             )
@@ -238,19 +260,22 @@ fun GKLeagueDrawerSheet(
     val primaryItems = listOf(
         DrawerDestination.DASHBOARD,
         DrawerDestination.TOURNAMENT_LOBBY,
+        DrawerDestination.PAID_TOURNAMENTS,
         DrawerDestination.EDIT_PROFILE,
         DrawerDestination.HISTORY,
         DrawerDestination.REWARD_STORE,
+        DrawerDestination.STREAK_TRACKER,
         DrawerDestination.REFER_AND_EARN
     )
     val supportItems = listOf(
+        DrawerDestination.SETTINGS,
         DrawerDestination.RULES,
         DrawerDestination.CHAT_US,
         DrawerDestination.HELP
     )
 
     ModalDrawerSheet(
-        drawerContainerColor = DrawerSurfaceLight,
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("hamburger_drawer_sheet")
     ) {
@@ -280,20 +305,13 @@ fun GKLeagueDrawerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color.White),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = initial,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = ArenaNavyDeep
-                            )
-                        }
+                        StudentAvatar(
+                            profilePictureUrl = student.profilePictureUrl,
+                            displayName = student.displayName.ifBlank { "தமிழ் மாணவர்" },
+                            size = 48.dp,
+                            borderColor = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.testTag("drawer_student_avatar")
+                        )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -307,7 +325,7 @@ fun GKLeagueDrawerSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = student.schoolName.ifBlank { "GK League மாணவர்" },
+                                text = student.schoolName.ifBlank { "Vinaval மாணவர்" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.78f),
                                 maxLines = 1,
@@ -378,7 +396,7 @@ fun GKLeagueDrawerSheet(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            DrawerSectionLabel(text = "விதிகள் & ஆதரவு")
+            DrawerSectionLabel(text = "அமைப்புகள் & ஆதரவு")
 
             supportItems.forEach { dest ->
                 DrawerNavItemRow(
@@ -467,7 +485,7 @@ private fun DrawerNavItemRow(
                 Text(
                     text = destination.subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -475,9 +493,9 @@ private fun DrawerNavItemRow(
         },
         shape = RoundedCornerShape(14.dp),
         colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = ArenaNavyDeep,
-            selectedIconColor = Color.White,
-            selectedTextColor = Color.White,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTextColor = MaterialTheme.colorScheme.onPrimary,
             unselectedContainerColor = Color.Transparent,
             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface

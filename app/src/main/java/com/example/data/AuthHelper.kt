@@ -31,17 +31,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-private val FALLBACK_EMAIL_REGEX =
-    Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+import com.example.security.EmailDomainPolicy
+import com.example.security.EmailValidationResult
 
 fun isValidEmailAddress(email: String): Boolean {
-    val trimmed = email.trim()
-    if (trimmed.isEmpty() || trimmed.length > 254) return false
-    return try {
-        Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
-    } catch (_: Exception) {
-        FALLBACK_EMAIL_REGEX.matches(trimmed)
-    }
+    return EmailDomainPolicy.isAllowed(email)
+}
+
+fun validateAllowedEmailAddress(email: String): EmailValidationResult {
+    return EmailDomainPolicy.validate(email)
 }
 
 private fun mapFirebaseAuthError(error: Exception, isEmailSignIn: Boolean = false): String {
@@ -271,11 +269,12 @@ fun signInWithEmailAccount(
     onError: (String) -> Unit,
     scope: CoroutineScope
 ) {
-    val trimmedEmail = email.trim()
-    if (!isValidEmailAddress(trimmedEmail)) {
-        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+    val emailCheck = EmailDomainPolicy.validate(email)
+    if (emailCheck is EmailValidationResult.Invalid) {
+        onError(emailCheck.message)
         return
     }
+    val trimmedEmail = (emailCheck as EmailValidationResult.Valid).normalizedEmail
     if (password.isEmpty()) {
         onError("உங்கள் கடவுச்சொல்லை உள்ளிடவும்.")
         return
@@ -319,15 +318,16 @@ fun signUpWithEmailAccount(
     scope: CoroutineScope
 ) {
     val trimmedName = displayName.trim()
-    val trimmedEmail = email.trim()
     if (trimmedName.length < 2 || trimmedName.length > 80) {
         onError("மாணவர் பெயர் குறைந்தது 2 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்.")
         return
     }
-    if (!isValidEmailAddress(trimmedEmail)) {
-        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+    val emailCheck = EmailDomainPolicy.validate(email)
+    if (emailCheck is EmailValidationResult.Invalid) {
+        onError(emailCheck.message)
         return
     }
+    val trimmedEmail = (emailCheck as EmailValidationResult.Valid).normalizedEmail
     if (password.length < 6) {
         onError("கடவுச்சொல் குறைந்தது 6 எழுத்துகள் கொண்டதாக இருக்க வேண்டும்.")
         return
@@ -382,11 +382,12 @@ fun sendPasswordResetForEmail(
     onError: (String) -> Unit,
     scope: CoroutineScope
 ) {
-    val trimmedEmail = email.trim()
-    if (!isValidEmailAddress(trimmedEmail)) {
-        onError("சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.")
+    val emailCheck = EmailDomainPolicy.validate(email)
+    if (emailCheck is EmailValidationResult.Invalid) {
+        onError(emailCheck.message)
         return
     }
+    val trimmedEmail = (emailCheck as EmailValidationResult.Valid).normalizedEmail
 
     scope.launch {
         try {

@@ -57,10 +57,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.example.R
+import com.example.data.DualRankedEntry
+import com.example.data.InstitutionDirectoryEntry
+import com.example.data.InstitutionType
+import com.example.data.LeaderboardFilterEngine
+import com.example.data.LeaderboardFilterState
 import com.example.data.LeagueTimeUtils
 import com.example.data.MonthlyRanking
+import com.example.data.TamilNaduDistricts
 import com.example.data.TournamentScoringEngine
+import com.example.ui.components.DualStateRankBadge
+import com.example.ui.components.LeaderboardFilterBar
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.DrawerSurfaceLight
 import com.example.ui.theme.PastelGradients
@@ -71,6 +83,7 @@ import com.example.viewmodel.UiState
 
 private data class RankedMonthlyStudent(
     val rank: Int,
+    val overallStateRank: Int,
     val student: MonthlyRanking
 )
 
@@ -84,6 +97,7 @@ fun Top100MonthlyStudentsScreen(
     currentUid: String,
     currentMonthKey: String,
     top100State: UiState<List<MonthlyRanking>>,
+    institutionDirectory: List<InstitutionDirectoryEntry> = emptyList(),
     onRetry: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -92,6 +106,14 @@ fun Top100MonthlyStudentsScreen(
     val monthTitle = remember(currentMonthKey) {
         LeagueTimeUtils.prettyMonthForKey(currentMonthKey)
     }
+    var selectedDistrict by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedInstitution by rememberSaveable { mutableStateOf<String?>(null) }
+    var govtAspirantOnly by rememberSaveable { mutableStateOf(false) }
+    val filterState = LeaderboardFilterState(
+        selectedDistrict = selectedDistrict,
+        selectedInstitution = selectedInstitution,
+        govtAspirantOnly = govtAspirantOnly
+    )
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -149,17 +171,40 @@ fun Top100MonthlyStudentsScreen(
                 .background(PastelGradients.ScreenBackdrop),
             contentAlignment = Alignment.TopCenter
         ) {
-            Top100MonthlyLeaderboardComponent(
-                currentUid = currentUid,
-                currentMonthKey = currentMonthKey,
-                top100State = top100State,
-                searchQuery = "",
-                onClearSearch = {},
-                onRetry = onRetry,
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
-            )
+            ) {
+                LeaderboardFilterBar(
+                    filterState = filterState,
+                    directory = institutionDirectory,
+                    testTagPrefix = "top100_standalone_filter",
+                    onFilterChange = { updated ->
+                        selectedDistrict = updated.selectedDistrict
+                        selectedInstitution = updated.selectedInstitution
+                        govtAspirantOnly = updated.govtAspirantOnly
+                    },
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                )
+                Top100MonthlyLeaderboardComponent(
+                    currentUid = currentUid,
+                    currentMonthKey = currentMonthKey,
+                    top100State = top100State,
+                    searchQuery = "",
+                    filterState = filterState,
+                    institutionDirectory = institutionDirectory,
+                    onClearSearch = {
+                        selectedDistrict = null
+                        selectedInstitution = null
+                        govtAspirantOnly = false
+                    },
+                    onRetry = onRetry,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -174,6 +219,8 @@ fun Top100MonthlyLeaderboardComponent(
     currentMonthKey: String,
     top100State: UiState<List<MonthlyRanking>>,
     searchQuery: String,
+    filterState: LeaderboardFilterState = LeaderboardFilterState(),
+    institutionDirectory: List<InstitutionDirectoryEntry> = emptyList(),
     onClearSearch: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
@@ -181,25 +228,39 @@ fun Top100MonthlyLeaderboardComponent(
     val monthTitle = remember(currentMonthKey) {
         LeagueTimeUtils.prettyMonthForKey(currentMonthKey)
     }
-    val trimmedQuery = searchQuery.trim()
-    val isSearching = trimmedQuery.isNotEmpty()
+    val effectiveFilter = remember(filterState, searchQuery) {
+        filterState.copy(searchQuery = searchQuery.ifBlank { filterState.searchQuery })
+    }
+    val isFiltered = effectiveFilter.hasAnyFilter
+    val directoryIndex = remember(institutionDirectory) {
+        LeaderboardFilterEngine.buildNameToDistrictIndex(institutionDirectory)
+    }
 
     val rankedTop100 = remember(top100State) {
         val raw = (top100State as? UiState.Success)?.data.orEmpty()
         raw.take(TournamentScoringEngine.TOP_MONTHLY_STUDENTS_LIMIT)
-            .mapIndexed { idx, item -> RankedMonthlyStudent(rank = idx + 1, student = item) }
+            .mapIndexed { idx, item ->
+                RankedMonthlyStudent(rank = idx + 1, overallStateRank = idx + 1, student = item)
+            }
     }
 
-    val filteredTop100 = remember(rankedTop100, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) rankedTop100
-        else rankedTop100.filter {
-            it.student.studentName.contains(trimmedQuery, ignoreCase = true) ||
-                it.student.schoolName.contains(trimmedQuery, ignoreCase = true)
-        }
+    val filteredTop100: List<DualRankedEntry<MonthlyRanking>> = remember(rankedTop100, effectiveFilter, directoryIndex) {
+        LeaderboardFilterEngine.applyFilters(
+            rankedEntries = rankedTop100.map { it.overallStateRank to it.student },
+            filter = effectiveFilter,
+            directoryByNormalizedName = directoryIndex,
+            studentNameOf = { it.studentName },
+            schoolNameOf = { it.schoolName },
+            districtOf = { it.district },
+            institutionTypeOf = { it.institutionType }
+        )
     }
 
-    val myEntry = remember(rankedTop100, currentUid) {
+    val myOverallEntry = remember(rankedTop100, currentUid) {
         rankedTop100.firstOrNull { it.student.uid == currentUid }
+    }
+    val myFilteredEntry = remember(filteredTop100, currentUid) {
+        filteredTop100.firstOrNull { it.item.uid == currentUid }
     }
 
     Column(modifier = modifier) {
@@ -217,7 +278,7 @@ fun Top100MonthlyLeaderboardComponent(
                     monthTitle = monthTitle,
                     rankedCount = rankedTop100.size,
                     topPoints = rankedTop100.firstOrNull()?.student?.monthlyScore ?: 0L,
-                    myRank = myEntry?.rank,
+                    myRank = myOverallEntry?.rank,
                     onRefresh = onRetry
                 )
             }
@@ -245,14 +306,30 @@ fun Top100MonthlyLeaderboardComponent(
                         }
                     } else if (filteredTop100.isEmpty()) {
                         item(key = "top100_no_match") {
+                            val activeLabel = buildString {
+                                if (!effectiveFilter.selectedDistrict.isNullOrBlank()) {
+                                    append(TamilNaduDistricts.tamilLabelFor(effectiveFilter.selectedDistrict))
+                                }
+                                if (effectiveFilter.govtAspirantOnly) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("அரசுத் தேர்வு")
+                                } else if (!effectiveFilter.selectedInstitution.isNullOrBlank()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append(effectiveFilter.selectedInstitution)
+                                }
+                                if (effectiveFilter.searchQuery.isNotBlank()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append(effectiveFilter.searchQuery.trim())
+                                }
+                            }
                             Top100SearchEmptyCard(
-                                query = trimmedQuery,
+                                query = activeLabel.ifBlank { "வடிகட்டி" },
                                 onClear = onClearSearch
                             )
                         }
                     } else {
                         // Top 3 Spotlight Podium when not filtering
-                        if (!isSearching) {
+                        if (!isFiltered) {
                             item(key = "top100_podium") {
                                 Top100PodiumRow(
                                     first = rankedTop100.getOrNull(0),
@@ -268,19 +345,27 @@ fun Top100MonthlyLeaderboardComponent(
                             Top100ColumnHeaderStrip(
                                 shownCount = filteredTop100.size,
                                 totalTopCount = rankedTop100.size,
-                                isSearching = isSearching
+                                isSearching = isFiltered
                             )
                         }
 
-                        // Ranked Rows (#1 .. #100)
+                        // Ranked Rows (#1 .. #100) with Dual Rank when filtered
                         items(
                             items = filteredTop100,
-                            key = { "top100_${it.student.uid}_${it.rank}" }
-                        ) { item ->
+                            key = { "top100_${it.item.uid}_${it.overallStateRank}" }
+                        ) { dual ->
+                            val resolvedDist = LeaderboardFilterEngine.resolveDistrict(
+                                explicitDistrict = dual.item.district,
+                                schoolName = dual.item.schoolName,
+                                directoryByNormalizedName = directoryIndex
+                            )
                             Top100StudentRowCard(
-                                rank = item.rank,
-                                student = item.student,
-                                isMe = item.student.uid == currentUid
+                                rank = if (isFiltered) dual.filteredRank else dual.overallStateRank,
+                                overallStateRank = dual.overallStateRank,
+                                showStateRankPill = isFiltered,
+                                student = dual.item,
+                                districtTamil = TamilNaduDistricts.tamilLabelFor(resolvedDist).ifBlank { null },
+                                isMe = dual.item.uid == currentUid
                             )
                         }
                     }
@@ -296,7 +381,8 @@ fun Top100MonthlyLeaderboardComponent(
         if (top100State is UiState.Success) {
             Top100PinnedMyStandingBar(
                 monthTitle = monthTitle,
-                myEntry = myEntry,
+                myEntry = myOverallEntry,
+                myFilteredRank = if (isFiltered) myFilteredEntry?.filteredRank else null,
                 hundredthScore = rankedTop100.getOrNull(TournamentScoringEngine.TOP_MONTHLY_STUDENTS_LIMIT - 1)?.student?.monthlyScore,
                 thirdScore = rankedTop100.getOrNull(2)?.student?.monthlyScore
             )
@@ -667,7 +753,10 @@ private fun Top100ColumnHeaderStrip(
 @Composable
 private fun Top100StudentRowCard(
     rank: Int,
+    overallStateRank: Int = rank,
+    showStateRankPill: Boolean = false,
     student: MonthlyRanking,
+    districtTamil: String? = null,
     isMe: Boolean
 ) {
     val rankBadgeColor = when (rank) {
@@ -720,10 +809,10 @@ private fun Top100StudentRowCard(
                 }
             }
 
-            // Student Name & School/Activity Subtitle
+            // Student Name & School/District/Activity Subtitle
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -765,10 +854,17 @@ private fun Top100StudentRowCard(
                         )
                     }
                 }
+                if (showStateRankPill) {
+                    DualStateRankBadge(
+                        overallStateRank = overallStateRank,
+                        modifier = Modifier.testTag("top100_state_rank_pill_$overallStateRank")
+                    )
+                }
+                val distSuffix = districtTamil?.let { " • $it" }.orEmpty()
                 val activityText = if (student.tournamentsPlayed > 0L) {
-                    "${student.schoolName} • ${student.tournamentsPlayed} தேர்வுகள்"
+                    "${student.schoolName}$distSuffix • ${student.tournamentsPlayed} தேர்வுகள்"
                 } else {
-                    "${student.schoolName} • பயிற்சிப் புள்ளிகள்"
+                    "${student.schoolName}$distSuffix • பயிற்சிப் புள்ளிகள்"
                 }
                 Text(
                     text = activityText,
@@ -822,6 +918,7 @@ private fun Top100StudentRowCard(
 private fun Top100PinnedMyStandingBar(
     monthTitle: String,
     myEntry: RankedMonthlyStudent?,
+    myFilteredRank: Int? = null,
     hundredthScore: Long?,
     thirdScore: Long?
 ) {
@@ -847,8 +944,9 @@ private fun Top100PinnedMyStandingBar(
                     modifier = Modifier.size(46.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
+                        val badgeRank = myFilteredRank ?: myEntry?.rank
                         Text(
-                            text = if (myEntry != null) "#${myEntry.rank}" else "—",
+                            text = if (badgeRank != null) "#$badgeRank" else "—",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = ArenaNavyDeep
@@ -862,7 +960,11 @@ private fun Top100PinnedMyStandingBar(
                 ) {
                     Text(
                         text = if (myEntry != null) {
-                            "எனது நிலை • ${myEntry.student.studentName}"
+                            if (myFilteredRank != null) {
+                                "எனது நிலை • மாநிலம் #${myEntry.overallStateRank}"
+                            } else {
+                                "எனது நிலை • ${myEntry.student.studentName}"
+                            }
                         } else {
                             "நடப்பு மாத முதல் 100 ($monthTitle)"
                         },
@@ -903,7 +1005,11 @@ private fun Top100PinnedMyStandingBar(
                         color = Color.White
                     )
                     Text(
-                        text = if (myEntry != null) "முதல் 100" else "வெளியே",
+                        text = if (myEntry != null) {
+                            if (myFilteredRank != null) "வடிகட்டி #$myFilteredRank" else "முதல் 100"
+                        } else {
+                            "வெளியே"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f)
                     )
@@ -1028,7 +1134,7 @@ private fun Top100EmptyCard(monthTitle: String) {
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "தினசரி 20 வினா தேர்வு அல்லது சிறிய பயிற்சிப் போட்டியில் (+1 புள்ளி) பங்கேற்று நடப்பு மாத #1 இடத்தைப் பிடியுங்கள்!",
+                text = "தினசரி 20 வினா தேர்வு அல்லது சிறிய பயிற்சிப் போட்டியில் (தேர்ச்சிக்கு +2 புள்ளி) பங்கேற்று நடப்பு மாத #1 இடத்தைப் பிடியுங்கள்!",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

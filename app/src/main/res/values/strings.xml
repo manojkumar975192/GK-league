@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">GK League</string>
-    <string name="login_title">தமிழ் GK League</string>
+    <string name="app_name">Vinaval</string>
+    <string name="login_title">தமிழ் Vinaval</string>
     <string name="login_subtitle">தமிழ்நாடு சமச்சீர் கல்வி தினசரி பொது அறிவு போட்டி • இரவு 8:00 PM</string>
     <string name="auth_google_signin_card_title">கணக்கில் உள்நுழையவும்</string>
     <string name="auth_google_signin_card_body">மின்னஞ்சல் மற்றும் கடவுச்சொல் அல்லது Google கணக்கு மூலம் உடனே போட்டி மற்றும் பயிற்சிகளில் இணையலாம்.</string>
@@ -43,6 +43,7 @@
     <string name="arena_start_tournament">இன்றைய 20 வினா தேர்வைத் தொடங்கு</string>
     <string name="arena_practice_title">சிறிய பயிற்சிப் போட்டி</string>
     <string name="arena_open_lobby_cta">8:00 PM போட்டி லாபி</string>
+    <string name="arena_open_paid_tournaments_cta">சிறப்புப் புள்ளிகள் போட்டிகள் (8 AM &amp; 3 PM)</string>
 
     <string name="leaderboard_daily">இன்றைய வேகப் பட்டியல்</string>
     <string name="leaderboard_monthly">மாதாந்திர முன்னணி</string>
@@ -60,15 +61,30 @@
     <string name="drawer_open_desc">வழிசெலுத்தல் மெனுவைத் திற</string>
     <string name="drawer_dashboard">முகப்புப் பக்கம்</string>
     <string name="drawer_tournament_lobby">8:00 PM போட்டி லாபி</string>
+    <string name="drawer_paid_tournaments">சிறப்புப் புள்ளிகள் போட்டிகள்</string>
     <string name="drawer_edit_profile">சுயவிவரம் திருத்து</string>
     <string name="drawer_history">வரலாறு</string>
     <string name="drawer_reward_store">பரிசுக் கடை</string>
+    <string name="drawer_streak_tracker">தொடர் வெற்றி போனஸ்</string>
     <string name="drawer_refer_earn">பரிந்துரை &amp; சம்பாதி</string>
     <string name="drawer_rules">விதிமுறைகள்</string>
     <string name="drawer_chat_us">உதவி அரட்டை</string>
     <string name="drawer_help">உதவி &amp; FAQ</string>
+    <string name="drawer_settings">அமைப்புகள் &amp; தீம்</string>
     <string name="drawer_admin_console">நிர்வாகக் கட்டுப்பாடு (Admin)</string>
     <string name="drawer_sign_out">வெளியேறு</string>
+
+    <string name="streak_screen_title">தொடர் வெற்றி போனஸ்</string>
+
+    <string name="settings_title">அமைப்புகள்</string>
+    <string name="settings_back_desc">பின்செல்</string>
+    <string name="settings_appearance_section">தோற்றம் &amp; நிறம்</string>
+    <string name="settings_theme_mode_label">ஒளி / இருள் முறை</string>
+    <string name="settings_dynamic_color_title">வால்பேப்பர் நிறம் (Material You)</string>
+    <string name="settings_dynamic_color_subtitle">உங்கள் போன் வால்பேப்பருக்கு ஏற்ப செயலி நிறம் தானாக மாறும்</string>
+    <string name="settings_dynamic_color_unsupported">Android 12+ சாதனங்களில் மட்டும் கிடைக்கும். கீழுள்ள வண்ணத் தீம்களைத் தேர்ந்தெடுக்கலாம்.</string>
+    <string name="settings_palettes_title">வண்ணத் தீம்கள் (Color Palettes)</string>
+    <string name="settings_reset_theme_cta">இயல்புநிலை தீமிற்கு மீட்டமை</string>
 
     <string name="refer_screen_title">பரிந்துரை &amp; சம்பாதி</string>
     <string name="refer_screen_subtitle">ஒவ்வொரு நண்பருக்கும் +100 புள்ளிகள் (₹5) • வரம்பற்றது</string>
@@ -103,5 +119,13 @@
     <string name="admin_console_subtitle_ta">நிர்வாகக் கட்டுப்பாட்டுப் பலகை</string>
 
     <string name="account_banned_title">கணக்கு தடைசெய்யப்பட்டுள்ளது</string>
-    <string name="account_banned_body">நிர்வாக விதிமுறைகளை மீறியதால் உங்கள் மாணவர் கணக்கு தற்காலிகமாக முடக்கப்பட்டுள்ளது. மேலும் தகவலுக்கு GK League நிர்வாகியைத் தொடர்பு கொள்ளவும்.</string>
+    <string name="account_banned_body">நிர்வாக விதிமுறைகளை மீறியதால் உங்கள் மாணவர் கணக்கு தற்காலிகமாக முடக்கப்பட்டுள்ளது. மேலும் தகவலுக்கு Vinaval நிர்வாகியைத் தொடர்பு கொள்ளவும்.</string>
+
+    <string name="exam_alert_channel_name">8:00 PM தினசரி தேர்வு அறிவிப்பு</string>
+    <string name="exam_alert_channel_desc">தினசரி தமிழ் GK போட்டி தொடங்கும் போது உடனடி அறிவிப்பு</string>
+    <string name="exam_alert_toggle_title">தேர்வு தொடக்க அறிவிப்பு (Alert)</string>
+    <string name="exam_alert_toggle_on_subtitle">தேர்வு தொடங்கும் போது உடனடி அறிவிப்பு வரும்</string>
+    <string name="exam_alert_toggle_off_subtitle">தேர்வு தொடங்கும் போது அறிவிப்பு பெற ஆன் செய்யவும்</string>
+    <string name="exam_alert_permission_denied_subtitle">அறிவிப்பு அனுமதி மறுக்கப்பட்டுள்ளது • ஆன் செய்து அனுமதிக்கவும்</string>
+    <string name="exam_alert_notification_cta">தேர்வைத் தொடங்கு</string>
 </resources>

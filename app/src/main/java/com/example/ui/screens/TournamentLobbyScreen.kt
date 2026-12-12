@@ -78,7 +78,10 @@ import com.example.data.LeagueTimeUtils
 import com.example.data.QuizAttempt
 import com.example.data.TournamentLobbyEntry
 import com.example.data.TournamentScheduleState
+import com.example.data.TournamentSubmission
 import com.example.data.TournamentWindowPhase
+import com.example.notifications.ExamNotificationToggleBar
+import com.example.ui.components.LiveTournamentLeaderboardCard
 import com.example.ui.components.TournamentCountdownTimerPanel
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.ChampionshipGold
@@ -97,11 +100,15 @@ fun TournamentLobbyScreen(
     currentUid: String,
     scheduleState: TournamentScheduleState,
     todayAttempt: QuizAttempt?,
+    dailyLeaderboard: List<TournamentSubmission> = emptyList(),
+    isAdmin: Boolean = false,
+    onAdminEditLeaderboardEntry: ((entry: TournamentSubmission, displayRank: Int) -> Unit)? = null,
     participantsState: UiState<List<TournamentLobbyEntry>>,
     joiningLobby: Boolean,
     lobbyError: String?,
     onJoinLobby: () -> Unit,
     onStartLiveExam: () -> Unit,
+    onOpenFullLeaderboard: (() -> Unit)? = null,
     onRetry: () -> Unit,
     onDismissError: () -> Unit,
     onBack: () -> Unit
@@ -332,7 +339,7 @@ fun TournamentLobbyScreen(
                                             modifier = Modifier.testTag("lobby_start_time_value")
                                         )
                                         Text(
-                                            text = "நுழைவு நேரம்: $windowRangeIst",
+                                            text = "நுழைவு நேரம்: $windowRangeIst • முடிவு நேரம்: ${liveSettings.formattedResultTimeIst()}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color.White.copy(alpha = 0.85f)
                                         )
@@ -341,20 +348,49 @@ fun TournamentLobbyScreen(
                             }
 
                             val lobbyAnnouncement = liveSettings.announcement?.trim().orEmpty()
-                            if (lobbyAnnouncement.isNotEmpty()) {
+                            val lobbyAnnouncementTitle = liveSettings.announcementTitle?.trim().orEmpty()
+                            val lobbyPriority = com.example.data.AnnouncementPriority.normalize(
+                                liveSettings.announcementPriority
+                            )
+                            if (lobbyAnnouncement.isNotEmpty() || lobbyAnnouncementTitle.isNotEmpty()) {
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.55f)),
+                                    color = if (lobbyPriority == com.example.data.AnnouncementPriority.URGENT) {
+                                        MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.14f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (lobbyPriority == com.example.data.AnnouncementPriority.URGENT) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            ChampionshipGold.copy(alpha = 0.55f)
+                                        }
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = lobbyAnnouncement,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (lobbyAnnouncementTitle.isNotEmpty()) {
+                                            Text(
+                                                text = lobbyAnnouncementTitle,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = ChampionshipGold
+                                            )
+                                        }
+                                        if (lobbyAnnouncement.isNotEmpty()) {
+                                            Text(
+                                                text = lobbyAnnouncement,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -376,6 +412,12 @@ fun TournamentLobbyScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+
+                            // Daily Exam Start Notification Alert Toggle (Auto-Enabled + On/Off Switch)
+                            ExamNotificationToggleBar(
+                                startTimeLabel = startTimeIst,
+                                testTagPrefix = "lobby_exam_alert"
+                            )
 
                             // 'Join' Button — Registers in Firestore & Triggers Countdown Timer Component
                             if (!countdownTriggered) {
@@ -541,6 +583,20 @@ fun TournamentLobbyScreen(
                             }
                         }
                     }
+                }
+
+                // 1.5 Live Tournament Leaderboard & Result Time Status Card
+                item {
+                    LiveTournamentLeaderboardCard(
+                        currentUid = currentUid,
+                        scheduleState = scheduleState,
+                        submissions = dailyLeaderboard,
+                        maxVisibleRows = 10,
+                        isAdmin = isAdmin,
+                        onAdminEditEntry = onAdminEditLeaderboardEntry,
+                        onViewFullLeaderboard = onOpenFullLeaderboard,
+                        testTagPrefix = "lobby_live_leaderboard"
+                    )
                 }
 
                 // 2. Registered Participants Header

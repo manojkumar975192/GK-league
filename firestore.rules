@@ -60,12 +60,28 @@ service cloud.firestore {
       return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]{6,16}$');
     }
 
+    function isAllowedAuthEmail() {
+      return !('email' in request.auth.token) ||
+             request.auth.token.email == null ||
+             request.auth.token.email.lower().matches('^[a-z0-9._-]+@(gmail\\.com|outlook\\.com)$');
+    }
+
+    function isValidPhoneHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidTenDigitIndianPhone(p) {
+      return p is string && p.size() == 10 && p.matches('^[6-9][0-9]{9}$');
+    }
+
     // --- ENTITY VALIDATION BLUEPRINTS ---
 
     function isValidStudentProfile(data) {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
              data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
              (!('studentIdNumber' in data) || data.studentIdNumber == null || (data.studentIdNumber is string && data.studentIdNumber.size() <= 60)) &&
              (!('studentIdHash' in data) || data.studentIdHash == null || (data.studentIdHash is string && data.studentIdHash.size() <= 128)) &&
              data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
@@ -79,6 +95,9 @@ service cloud.firestore {
              data.adRewardCountToday is int && data.adRewardCountToday >= 0 && data.adRewardCountToday <= 3 &&
              data.categoryStats is map && data.categoryStats.size() <= 12 &&
              (!('lastPlayedDate' in data) || data.lastPlayedDate == null || isValidDateKey(data.lastPlayedDate)) &&
+             (!('lastStreakDate' in data) || data.lastStreakDate == null || isValidDateKey(data.lastStreakDate)) &&
+             (!('streakBonusPointsEarned' in data) || (data.streakBonusPointsEarned is int && data.streakBonusPointsEarned >= 0 && data.streakBonusPointsEarned <= 1000000)) &&
+             (!('recentStreakDates' in data) || (data.recentStreakDates is list && data.recentStreakDates.size() <= 14)) &&
              (!('adRewardDate' in data) || data.adRewardDate == null || isValidDateKey(data.adRewardDate)) &&
              (!('banned' in data) || data.banned is bool) &&
              (!('banReason' in data) || data.banReason == null || (data.banReason is string && data.banReason.size() <= 240)) &&
@@ -90,6 +109,17 @@ service cloud.firestore {
              (!('referralCount' in data) || (data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 100000)) &&
              (!('referralPointsEarned' in data) || (data.referralPointsEarned is int && data.referralPointsEarned >= 0 && data.referralPointsEarned <= 1000000)) &&
              (!('lastCreditedReferralUid' in data) || data.lastCreditedReferralUid == null || isValidId(data.lastCreditedReferralUid)) &&
+             (!('lastPaidTournamentId' in data) || data.lastPaidTournamentId == null || isValidId(data.lastPaidTournamentId)) &&
+             (!('lastPracticeAttemptId' in data) || data.lastPracticeAttemptId == null || isValidId(data.lastPracticeAttemptId)) &&
+             (!('dailyPointsDate' in data) || data.dailyPointsDate == null || isValidDateKey(data.dailyPointsDate)) &&
+             (!('dailyPointsEarned' in data) || (data.dailyPointsEarned is int && data.dailyPointsEarned >= 0 && data.dailyPointsEarned <= 500)) &&
+             (!('securityRiskLevel' in data) || data.securityRiskLevel == null || data.securityRiskLevel in ['none', 'flagged']) &&
+             (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() >= 10 && data.phoneNumber.size() <= 20)) &&
+             (!('phoneHash' in data) || data.phoneHash == null || isValidPhoneHash(data.phoneHash)) &&
+             (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+             (!('phoneVerifiedAt' in data) || data.phoneVerifiedAt == null || (data.phoneVerifiedAt is timestamp && data.phoneVerifiedAt <= request.time)) &&
+             (!('address' in data) || data.address == null || (data.address is string && data.address.size() >= 10 && data.address.size() <= 300)) &&
+             (!('profilePictureUrl' in data) || data.profilePictureUrl == null || (data.profilePictureUrl is string && data.profilePictureUrl.size() <= 45000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -106,7 +136,29 @@ service cloud.firestore {
 
     function isValidRankRewardPoints(passed, points) {
       return points is int &&
-             (passed ? (points in [5, 10, 20, 50]) : (points == 0));
+             (passed ? (points in [0, 5, 10, 20, 50]) : (points == 0));
+    }
+
+    function expectedDailyRankPoints(passed, rank) {
+      return !passed ? 0
+        : (rank <= 10 ? 50
+          : (rank <= 20 ? 20
+            : (rank <= 30 ? 10 : 5)));
+    }
+
+    // Hard 500 points/day anti-farming ceiling enforced on every positive student earning action
+    function isValidDailyPointsCap(prev, next, delta) {
+      return delta <= 0 || (
+        'dailyPointsDate' in next &&
+        isValidDateKey(next.dailyPointsDate) &&
+        'dailyPointsEarned' in next &&
+        next.dailyPointsEarned is int &&
+        next.dailyPointsEarned >= delta &&
+        next.dailyPointsEarned <= 500 &&
+        (('dailyPointsDate' in prev && prev.dailyPointsDate == next.dailyPointsDate)
+          ? (next.dailyPointsEarned == (('dailyPointsEarned' in prev ? prev.dailyPointsEarned : 0) + delta))
+          : (next.dailyPointsEarned == delta))
+      );
     }
 
     function maxAllowedExamDurationMillis() {
@@ -121,6 +173,8 @@ service cloud.firestore {
              isValidMonthKey(data.monthKey) &&
              data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
              data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
              data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
              data.totalQuestions is int && data.totalQuestions >= 5 && data.totalQuestions <= 50 &&
              data.score is number && data.score >= -data.totalQuestions && data.score <= data.totalQuestions &&
@@ -130,8 +184,10 @@ service cloud.firestore {
              (data.correctCount + data.wrongCount + data.unansweredCount == data.totalQuestions) &&
              data.passed is bool &&
              data.rank is int && data.rank >= 1 && data.rank <= 1000000 &&
+             (!('adminRankOverride' in data) || data.adminRankOverride is bool) &&
              data.durationMillis is int && data.durationMillis >= 1000 && data.durationMillis <= maxAllowedExamDurationMillis() &&
              isValidRankRewardPoints(data.passed, data.pointsEarned) &&
+             (!('pointsAllocated' in data) || data.pointsAllocated is bool) &&
              data.visibility == 'public_leaderboard' &&
              data.submittedAt is timestamp && data.submittedAt <= request.time;
     }
@@ -141,6 +197,8 @@ service cloud.firestore {
              isValidMonthKey(data.monthKey) &&
              data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
              data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
              data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
              data.monthlyScore is int && data.monthlyScore >= 0 && data.monthlyScore <= 1000000 &&
              data.tournamentsPlayed is int && data.tournamentsPlayed >= 0 && data.tournamentsPlayed <= 31 &&
@@ -156,6 +214,8 @@ service cloud.firestore {
              isValidDateKey(data.dateKey) &&
              data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
              data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
              data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
              (!('verified' in data) || data.verified is bool) &&
              data.visibility == 'public_lobby' &&
@@ -166,11 +226,29 @@ service cloud.firestore {
       return data.startHourIst is int && data.startHourIst >= 0 && data.startHourIst <= 23 &&
              data.startMinuteIst is int && data.startMinuteIst >= 0 && data.startMinuteIst <= 59 &&
              data.entryWindowMinutes is int && data.entryWindowMinutes >= 5 && data.entryWindowMinutes <= 60 &&
+             (!('resultHourIst' in data) || (data.resultHourIst is int && data.resultHourIst >= 0 && data.resultHourIst <= 23)) &&
+             (!('resultMinuteIst' in data) || (data.resultMinuteIst is int && data.resultMinuteIst >= 0 && data.resultMinuteIst <= 59)) &&
              data.totalQuestions is int && data.totalQuestions >= 5 && data.totalQuestions <= 50 &&
              data.timeLimitMinutes is int && data.timeLimitMinutes >= 5 && data.timeLimitMinutes <= 30 &&
              data.passMark is number && data.passMark >= 1 && data.passMark <= data.totalQuestions &&
              data.paused is bool &&
-             (!('announcement' in data) || data.announcement == null || (data.announcement is string && data.announcement.size() <= 200)) &&
+             (!('announcement' in data) || data.announcement == null || (data.announcement is string && data.announcement.size() <= 240)) &&
+             (!('announcementTitle' in data) || data.announcementTitle == null || (data.announcementTitle is string && data.announcementTitle.size() <= 80)) &&
+             (!('announcementPriority' in data) || data.announcementPriority == null || data.announcementPriority in ['info', 'important', 'urgent']) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStreakSettings(data) {
+      return data.enabled is bool &&
+             data.day1Bonus is int && data.day1Bonus >= 0 && data.day1Bonus <= 50 &&
+             data.day2Bonus is int && data.day2Bonus >= 0 && data.day2Bonus <= 50 &&
+             data.day3Bonus is int && data.day3Bonus >= 0 && data.day3Bonus <= 50 &&
+             data.day4Bonus is int && data.day4Bonus >= 0 && data.day4Bonus <= 50 &&
+             data.day5PlusBonus is int && data.day5PlusBonus >= 0 && data.day5PlusBonus <= 50 &&
+             data.milestone3Bonus is int && data.milestone3Bonus >= 0 && data.milestone3Bonus <= 500 &&
+             data.milestone7Bonus is int && data.milestone7Bonus >= 0 && data.milestone7Bonus <= 500 &&
+             data.milestone14Bonus is int && data.milestone14Bonus >= 0 && data.milestone14Bonus <= 500 &&
+             data.milestone30Bonus is int && data.milestone30Bonus >= 0 && data.milestone30Bonus <= 500 &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -201,8 +279,10 @@ service cloud.firestore {
              (data.correctCount + data.wrongCount + data.unansweredCount == data.totalQuestions) &&
              data.passed is bool &&
              data.rank is int && data.rank >= 1 && data.rank <= 1000000 &&
+             (!('adminRankOverride' in data) || data.adminRankOverride is bool) &&
              data.durationMillis is int && data.durationMillis >= 1000 && data.durationMillis <= maxAllowedExamDurationMillis() &&
              isValidRankRewardPoints(data.passed, data.pointsEarned) &&
+             (!('pointsAllocated' in data) || data.pointsAllocated is bool) &&
              data.selectedAnswers is list && data.selectedAnswers.size() == data.totalQuestions &&
              data.selectedAnswers[0] is int &&
              (!('questions' in data) || (
@@ -218,14 +298,18 @@ service cloud.firestore {
              data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              isValidDateKey(data.dateKey) &&
              data.modeLabel is string && data.modeLabel.size() >= 2 && data.modeLabel.size() <= 100 &&
-             data.score is number && data.score >= 0 && data.score <= 10 &&
+             data.score is number && data.score >= -2.5 && data.score <= 10 &&
              data.totalQuestions is int && data.totalQuestions == 10 &&
              data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 10 &&
              data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 10 &&
              data.unansweredCount is int && data.unansweredCount >= 0 && data.unansweredCount <= 10 &&
              (data.correctCount + data.wrongCount + data.unansweredCount == 10) &&
+             ((data.score * 4) == (data.correctCount * 4 - data.wrongCount)) &&
+             data.passed is bool &&
+             data.passed == (data.score >= 6) &&
              data.durationMillis is int && data.durationMillis >= 1000 && data.durationMillis <= 300000 &&
-             data.pointsEarned is int && data.pointsEarned == 1 &&
+             data.pointsEarned is int &&
+             data.pointsEarned == (data.passed ? 2 : 0) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -238,6 +322,8 @@ service cloud.firestore {
              (!('cashValueRupees' in data) || data.cashValueRupees == null || (data.cashValueRupees is number && data.cashValueRupees >= 0 && data.cashValueRupees <= 50000)) &&
              (!('payoutMethod' in data) || data.payoutMethod == null || data.payoutMethod in ['upi']) &&
              (!('payoutDestination' in data) || data.payoutDestination == null || (data.payoutDestination is string && data.payoutDestination.size() >= 3 && data.payoutDestination.size() <= 120)) &&
+             (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() >= 10 && data.phoneNumber.size() <= 20)) &&
+             (!('deliveryAddress' in data) || data.deliveryAddress == null || (data.deliveryAddress is string && data.deliveryAddress.size() >= 10 && data.deliveryAddress.size() <= 300)) &&
              (data.rewardCategory != 'cash_payout' || (
                ('cashValueRupees' in data) && data.cashValueRupees is number && data.cashValueRupees >= 50 &&
                ('payoutMethod' in data) && data.payoutMethod == 'upi' &&
@@ -298,7 +384,11 @@ service cloud.firestore {
                'edit_profile', 'adjust_points', 'verify_id',
                'ban_student', 'unban_student', 'add_admin', 'remove_admin',
                'create_duplicate_user', 'bulk_create_duplicates',
-               'delete_duplicate_user', 'enroll_duplicate_lobby', 'submit_duplicate_score'
+               'delete_duplicate_user', 'enroll_duplicate_lobby', 'submit_duplicate_score',
+               'edit_leaderboard_entry', 'save_paid_tournament', 'cancel_paid_tournament',
+               'edit_streak', 'update_streak_settings', 'update_announcement',
+               'save_institution', 'verify_institution', 'delete_institution',
+               'review_security_alert', 'dismiss_security_alert'
              ] &&
              data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
              data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 120 &&
@@ -334,6 +424,229 @@ service cloud.firestore {
              (!('creditedAt' in data) || data.creditedAt == null || (data.creditedAt is timestamp && data.creditedAt <= request.time));
     }
 
+    function isValidPaidTournament(data) {
+      return isValidId(data.tournamentId) &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+             data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 200 &&
+             isValidDateKey(data.dateKey) &&
+             data.slotType in ['morning_8am', 'afternoon_3pm', 'custom'] &&
+             data.startHourIst is int && data.startHourIst >= 0 && data.startHourIst <= 23 &&
+             data.startMinuteIst is int && data.startMinuteIst >= 0 && data.startMinuteIst <= 59 &&
+             data.entryWindowMinutes is int && data.entryWindowMinutes >= 5 && data.entryWindowMinutes <= 120 &&
+             data.resultHourIst is int && data.resultHourIst >= 0 && data.resultHourIst <= 23 &&
+             data.resultMinuteIst is int && data.resultMinuteIst >= 0 && data.resultMinuteIst <= 59 &&
+             data.entryFeePoints is int && data.entryFeePoints >= 1 && data.entryFeePoints <= 10000 &&
+             data.firstPrizePoints is int && data.firstPrizePoints >= 1 && data.firstPrizePoints <= 100000 &&
+             data.secondThirdPrizePoints is int && data.secondThirdPrizePoints >= 0 && data.secondThirdPrizePoints <= 100000 &&
+             data.topTenPrizePoints is int && data.topTenPrizePoints >= 0 && data.topTenPrizePoints <= 100000 &&
+             data.passPrizePoints is int && data.passPrizePoints >= 0 && data.passPrizePoints <= 100000 &&
+             data.totalQuestions is int && data.totalQuestions >= 5 && data.totalQuestions <= 30 &&
+             data.timeLimitMinutes is int && data.timeLimitMinutes >= 5 && data.timeLimitMinutes <= 30 &&
+             data.passMark is number && data.passMark >= 1 && data.passMark <= data.totalQuestions &&
+             data.status in ['active', 'cancelled'] &&
+             data.hidden is bool &&
+             (!('cancelReason' in data) || data.cancelReason == null || (data.cancelReason is string && data.cancelReason.size() <= 200)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.visibility == 'public_paid_tournament' &&
+             (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaidTournamentRegistration(data) {
+      return isValidId(data.registrationId) &&
+             isValidId(data.tournamentId) &&
+             isValidDateKey(data.dateKey) &&
+             isValidId(data.uid) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+             data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
+             data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
+             data.entryFeePaid is int && data.entryFeePaid >= 1 && data.entryFeePaid <= 10000 &&
+             data.refunded is bool &&
+             data.visibility == 'public_paid_tournament' &&
+             data.registeredAt is timestamp && data.registeredAt <= request.time &&
+             (!('refundedAt' in data) || data.refundedAt == null || (data.refundedAt is timestamp && data.refundedAt <= request.time));
+    }
+
+    function isValidPaidTournamentSubmission(data) {
+      return isValidId(data.submissionId) &&
+             isValidId(data.tournamentId) &&
+             isValidDateKey(data.dateKey) &&
+             isValidMonthKey(data.monthKey) &&
+             isValidId(data.uid) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+             data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+             (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
+             data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
+             data.totalQuestions is int && data.totalQuestions >= 5 && data.totalQuestions <= 30 &&
+             data.score is number && data.score >= -data.totalQuestions && data.score <= data.totalQuestions &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.totalQuestions &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= data.totalQuestions &&
+             data.unansweredCount is int && data.unansweredCount >= 0 && data.unansweredCount <= data.totalQuestions &&
+             (data.correctCount + data.wrongCount + data.unansweredCount == data.totalQuestions) &&
+             data.passed is bool &&
+             data.rank is int && data.rank >= 1 && data.rank <= 1000000 &&
+             data.durationMillis is int && data.durationMillis >= 1000 && data.durationMillis <= 1800000 &&
+             data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= 100000 &&
+             data.pointsAllocated is bool &&
+             data.visibility == 'public_paid_tournament' &&
+             data.submittedAt is timestamp && data.submittedAt <= request.time;
+    }
+
+    function isValidPaidQuizAttempt(data) {
+      return isValidId(data.tournamentId) &&
+             data.tournamentTitle is string && data.tournamentTitle.size() >= 3 && data.tournamentTitle.size() <= 140 &&
+             isValidDateKey(data.dateKey) &&
+             data.totalQuestions is int && data.totalQuestions >= 5 && data.totalQuestions <= 30 &&
+             data.score is number && data.score >= -data.totalQuestions && data.score <= data.totalQuestions &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.totalQuestions &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= data.totalQuestions &&
+             data.unansweredCount is int && data.unansweredCount >= 0 && data.unansweredCount <= data.totalQuestions &&
+             (data.correctCount + data.wrongCount + data.unansweredCount == data.totalQuestions) &&
+             data.passed is bool &&
+             data.rank is int && data.rank >= 1 && data.rank <= 1000000 &&
+             data.durationMillis is int && data.durationMillis >= 1000 && data.durationMillis <= 1800000 &&
+             data.entryFeePaid is int && data.entryFeePaid >= 1 && data.entryFeePaid <= 10000 &&
+             data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= 100000 &&
+             data.pointsAllocated is bool &&
+             data.selectedAnswers is list && data.selectedAnswers.size() == data.totalQuestions &&
+             (!('questions' in data) || (data.questions is list && data.questions.size() == data.totalQuestions)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function expectedDailyStreakBonusFromCfg(streakDay, cfg) {
+      return cfg.enabled == false
+        ? 0
+        : (streakDay >= 5 ? cfg.day5PlusBonus
+          : (streakDay == 4 ? cfg.day4Bonus
+            : (streakDay == 3 ? cfg.day3Bonus
+              : (streakDay == 2 ? cfg.day2Bonus
+                : (streakDay == 1 ? cfg.day1Bonus : 0)))));
+    }
+
+    function expectedMilestoneBonusFromCfg(streakDay, cfg) {
+      return cfg.enabled == false
+        ? 0
+        : (streakDay == 3 ? cfg.milestone3Bonus
+          : (streakDay == 7 ? cfg.milestone7Bonus
+            : (streakDay == 14 ? cfg.milestone14Bonus
+              : (streakDay == 30 ? cfg.milestone30Bonus : 0))));
+    }
+
+    function expectedDailyStreakBonusWithCfg(streakDay) {
+      let cfg = get(/databases/$(database)/documents/app_config/streak_settings).data;
+      return expectedDailyStreakBonusFromCfg(streakDay, cfg);
+    }
+
+    function expectedMilestoneBonusWithCfg(streakDay) {
+      let cfg = get(/databases/$(database)/documents/app_config/streak_settings).data;
+      return expectedMilestoneBonusFromCfg(streakDay, cfg);
+    }
+
+    function expectedTotalStreakBonusWithCfg(streakDay) {
+      let cfg = get(/databases/$(database)/documents/app_config/streak_settings).data;
+      return expectedDailyStreakBonusFromCfg(streakDay, cfg) + expectedMilestoneBonusFromCfg(streakDay, cfg);
+    }
+
+    function expectedDailyStreakBonus(streakDay) {
+      return exists(/databases/$(database)/documents/app_config/streak_settings)
+        ? expectedDailyStreakBonusWithCfg(streakDay)
+        : (streakDay >= 5 ? 5 : (streakDay >= 1 ? streakDay : 0));
+    }
+
+    function expectedStreakMilestoneBonus(streakDay) {
+      return exists(/databases/$(database)/documents/app_config/streak_settings)
+        ? expectedMilestoneBonusWithCfg(streakDay)
+        : (streakDay == 3 ? 5
+            : (streakDay == 7 ? 15
+              : (streakDay == 14 ? 35
+                : (streakDay == 30 ? 75 : 0))));
+    }
+
+    function expectedTotalStreakBonus(streakDay) {
+      return exists(/databases/$(database)/documents/app_config/streak_settings)
+        ? expectedTotalStreakBonusWithCfg(streakDay)
+        : ((streakDay >= 5 ? 5 : (streakDay >= 1 ? streakDay : 0)) +
+           (streakDay == 3 ? 5
+             : (streakDay == 7 ? 15
+               : (streakDay == 14 ? 35
+                 : (streakDay == 30 ? 75 : 0)))));
+    }
+
+    function isValidStreakCheckIn(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             isValidDateKey(data.dateKey) &&
+             data.streakDay is int && data.streakDay >= 1 && data.streakDay <= 3650 &&
+             data.dailyBonus is int && data.dailyBonus == expectedDailyStreakBonus(data.streakDay) &&
+             data.milestoneBonus is int && data.milestoneBonus == expectedStreakMilestoneBonus(data.streakDay) &&
+             data.totalBonus is int && data.totalBonus == (data.dailyBonus + data.milestoneBonus) &&
+             data.sourceType in ['daily_exam', 'paid_tournament', 'practice_test'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidInstitution(data) {
+      return isValidId(data.institutionId) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.type in ['school', 'college', 'govt_aspirant'] &&
+             data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+             data.normalizedKey is string && data.normalizedKey.size() >= 2 && data.normalizedKey.size() <= 160 &&
+             data.verified is bool &&
+             data.visibility == 'public_institutions' &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPointLedgerEntry(data) {
+      return isValidId(data.entryId) &&
+             isValidId(data.uid) &&
+             isValidDateKey(data.dateKey) &&
+             data.source in [
+               'practice_quiz', 'daily_exam_result', 'daily_streak', 'referral_bonus',
+               'paid_entry_fee', 'paid_prize', 'paid_refund', 'reward_redeem',
+               'cash_payout', 'admin_adjust'
+             ] &&
+             data.delta is int && data.delta >= -100000 && data.delta <= 100000 && data.delta != 0 &&
+             data.balanceBefore is int && data.balanceBefore >= 0 && data.balanceBefore <= 1000000 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 1000000 &&
+             data.balanceAfter == (data.balanceBefore + data.delta) &&
+             data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 128 &&
+             data.note is string && data.note.size() >= 2 && data.note.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSecurityAlert(data) {
+      return isValidId(data.alertId) &&
+             isValidId(data.uid) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             (!('schoolName' in data) || data.schoolName == null || (data.schoolName is string && data.schoolName.size() <= 120)) &&
+             (!('district' in data) || data.district == null || (data.district is string && data.district.size() <= 60)) &&
+             data.alertType in [
+               'daily_points_cap_exceeded', 'device_integrity_risk',
+               'exam_tab_switch_autosubmit', 'suspicious_exam_speed'
+             ] &&
+             data.severity in ['high', 'medium', 'low'] &&
+             data.status in ['open', 'reviewed', 'dismissed'] &&
+             data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 200 &&
+             (!('details' in data) || data.details == null || (data.details is string && data.details.size() <= 400)) &&
+             data.dailyPointsSnapshot is int && data.dailyPointsSnapshot >= 0 && data.dailyPointsSnapshot <= 100000 &&
+             data.totalPointsSnapshot is int && data.totalPointsSnapshot >= 0 && data.totalPointsSnapshot <= 1000000 &&
+             isValidDateKey(data.dateKey) &&
+             (!('reviewedByUid' in data) || data.reviewedByUid == null || isValidId(data.reviewedByUid)) &&
+             (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is timestamp && data.reviewedAt <= request.time)) &&
+             (!('resolutionNote' in data) || data.resolutionNote == null || (data.resolutionNote is string && data.resolutionNote.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPhoneRegistryRecord(data) {
+      return isValidPhoneHash(data.phoneHash) &&
+             isValidId(data.uid) &&
+             data.verified is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- COLLECTION RULES ---
 
     // 1. Private Student Profile (PII & ID metadata strictly isolated to owner + authorized admins)
@@ -355,19 +668,29 @@ service cloud.firestore {
                          'categoryStats', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'uid', 'displayName', 'schoolName', 'studentIdNumber',
+                         'uid', 'displayName', 'schoolName', 'district', 'institutionType', 'studentIdNumber',
                          'studentIdHash', 'gradeLevel', 'verificationStatus',
+                         'phoneNumber', 'phoneHash', 'phoneVerified', 'phoneVerifiedAt',
+                         'address', 'profilePictureUrl',
                          'rewardPoints', 'totalScore', 'tournamentsCompleted',
                          'practiceTournamentsCompleted', 'currentStreak', 'bestStreak',
-                         'lastPlayedDate', 'adRewardCountToday', 'adRewardDate',
+                         'lastPlayedDate', 'lastStreakDate', 'streakBonusPointsEarned', 'recentStreakDates',
+                         'adRewardCountToday', 'adRewardDate',
                          'banned', 'banReason', 'bannedAt',
                          'managedByAdmin', 'clonedFromUid', 'createdByAdminUid',
                          'referralCode', 'referralCount', 'referralPointsEarned', 'lastCreditedReferralUid',
+                         'lastPaidTournamentId', 'lastPracticeAttemptId',
+                         'dailyPointsDate', 'dailyPointsEarned', 'securityRiskLevel',
                          'categoryStats', 'createdAt', 'updatedAt'
                        ]) &&
                        (
-                         // Student Self-Create (cannot self-flag as managedByAdmin)
+                         // Student Self-Create (strictly @gmail.com / @outlook.com email; cannot self-flag as phoneVerified or managedByAdmin)
                          (request.auth.uid == uid &&
+                          isAllowedAuthEmail() &&
+                          (!('phoneNumber' in incoming()) || incoming().phoneNumber == null) &&
+                          (!('phoneHash' in incoming()) || incoming().phoneHash == null) &&
+                          (!('phoneVerified' in incoming()) || incoming().phoneVerified == false) &&
+                          (!('phoneVerifiedAt' in incoming()) || incoming().phoneVerifiedAt == null) &&
                           incoming().rewardPoints == 50 &&
                           incoming().totalScore == 0 &&
                           incoming().tournamentsCompleted == 0 &&
@@ -378,6 +701,12 @@ service cloud.firestore {
                           (!('referralCount' in incoming()) || incoming().referralCount == 0) &&
                           (!('referralPointsEarned' in incoming()) || incoming().referralPointsEarned == 0) &&
                           (!('lastCreditedReferralUid' in incoming()) || incoming().lastCreditedReferralUid == null) &&
+                          (!('lastPracticeAttemptId' in incoming()) || incoming().lastPracticeAttemptId == null) &&
+                          (!('dailyPointsEarned' in incoming()) || incoming().dailyPointsEarned == 0) &&
+                          (!('securityRiskLevel' in incoming()) || incoming().securityRiskLevel == 'none') &&
+                          (!('lastStreakDate' in incoming()) || incoming().lastStreakDate == null) &&
+                          (!('streakBonusPointsEarned' in incoming()) || incoming().streakBonusPointsEarned == 0) &&
+                          (!('recentStreakDates' in incoming()) || incoming().recentStreakDates.size() == 0) &&
                           incoming().currentStreak == 0 &&
                           incoming().bestStreak == 0 &&
                           incoming().adRewardCountToday == 0) ||
@@ -390,100 +719,314 @@ service cloud.firestore {
                        );
 
       function isValidStudentUpdateBase(uid) {
-        return isSignedIn() &&
+        return resource != null &&
                isValidId(uid) &&
-               resource != null &&
                request.resource.data.uid == resource.data.uid &&
-               request.resource.data.createdAt == resource.data.createdAt;
+               request.resource.data.createdAt == resource.data.createdAt &&
+               request.resource.data.updatedAt is timestamp &&
+               request.resource.data.updatedAt <= request.time;
       }
 
-      // Update Rule 1: Student gameplay, ad bonus, redemption, practice & basic profile edits
-      allow update: if isValidStudentUpdateBase(uid) &&
-                       request.auth.uid == uid &&
-                       (!('banned' in resource.data) || resource.data.banned == false) &&
-                       (
-                         // Action A: Official tournament finish stats & rank-tier points credit (0..50 pts)
-                         (request.resource.data.tournamentsCompleted == resource.data.tournamentsCompleted + 1 &&
-                          request.resource.data.rewardPoints >= resource.data.rewardPoints &&
-                          request.resource.data.rewardPoints <= resource.data.rewardPoints + 50 &&
-                          request.resource.data.totalScore >= resource.data.totalScore &&
-                          request.resource.data.totalScore <= resource.data.totalScore + 50 &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                            'rewardPoints', 'totalScore', 'tournamentsCompleted',
-                            'currentStreak', 'bestStreak', 'lastPlayedDate',
-                            'categoryStats', 'updatedAt'
-                          ])) ||
+      function isValidPhoneLockForProfileSave(uid, prev, next) {
+        let wasVerified = ('phoneVerified' in prev) && prev.phoneVerified == true;
+        let hasNewPhone = ('phoneNumber' in next) && next.phoneNumber != null;
+        return wasVerified
+          ? (next.phoneNumber == prev.phoneNumber &&
+             (!('phoneHash' in next) ? !('phoneHash' in prev) : next.phoneHash == prev.phoneHash))
+          : (hasNewPhone
+              ? (isValidTenDigitIndianPhone(next.phoneNumber) &&
+                 'phoneHash' in next &&
+                 isValidPhoneHash(next.phoneHash) &&
+                 existsAfter(/databases/$(database)/documents/phone_registry/$(next.phoneHash)) &&
+                 getAfter(/databases/$(database)/documents/phone_registry/$(next.phoneHash)).data.uid == uid)
+              : (!('phoneHash' in next) || next.phoneHash == null));
+      }
 
-                         // Action C: Atomic reward store or cash redemption (minimum 1,000-point deduction)
-                         (request.resource.data.rewardPoints <= resource.data.rewardPoints - 1000 &&
-                          request.resource.data.rewardPoints >= 0 &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rewardPoints', 'updatedAt'])) ||
+      function isStudentProfileSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        return next.rewardPoints == prev.rewardPoints && (
+          // Action D: Update student profile details (cannot alter phoneNumber once OTP-verified; enforces unique /phone_registry lock)
+          (keys.hasOnly([
+             'displayName', 'schoolName', 'district', 'institutionType', 'gradeLevel',
+             'phoneNumber', 'phoneHash', 'address', 'profilePictureUrl', 'updatedAt'
+           ]) &&
+           next.displayName is string && next.displayName.size() >= 2 && next.displayName.size() <= 80 &&
+           next.schoolName is string && next.schoolName.size() >= 2 && next.schoolName.size() <= 120 &&
+           (!('district' in next) || next.district == null || (next.district is string && next.district.size() >= 2 && next.district.size() <= 60)) &&
+           (!('institutionType' in next) || next.institutionType == null || next.institutionType in ['school', 'college', 'govt_aspirant']) &&
+           next.gradeLevel is string && next.gradeLevel.size() >= 2 && next.gradeLevel.size() <= 40 &&
+           isValidPhoneLockForProfileSave(uid, prev, next) &&
+           (!('address' in next) || next.address == null || (next.address is string && next.address.size() >= 10 && next.address.size() <= 300)) &&
+           (!('profilePictureUrl' in next) || next.profilePictureUrl == null || (next.profilePictureUrl is string && next.profilePictureUrl.size() <= 45000))) ||
 
-                         // Action D: Update basic student profile details (Name, School, Grade)
-                         (request.resource.data.rewardPoints == resource.data.rewardPoints &&
-                          (request.resource.data.displayName != resource.data.displayName ||
-                           request.resource.data.schoolName != resource.data.schoolName ||
-                           request.resource.data.gradeLevel != resource.data.gradeLevel) &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'schoolName', 'gradeLevel', 'updatedAt'])) ||
+          // Action G: One-time backfill of student's unique referralCode on legacy profiles
+          (keys.hasOnly(['referralCode', 'updatedAt']) &&
+           (!('referralCode' in prev) || prev.referralCode == null) &&
+           'referralCode' in next &&
+           isValidReferralCode(next.referralCode))
+        );
+      }
 
-                         // Action E: Small Practice Tournament participation reward (+1 point per completion, unlimited plays)
-                         (request.resource.data.rewardPoints == resource.data.rewardPoints + 1 &&
-                          (('practiceTournamentsCompleted' in resource.data)
-                            ? request.resource.data.practiceTournamentsCompleted == resource.data.practiceTournamentsCompleted + 1
-                            : ('practiceTournamentsCompleted' in request.resource.data && request.resource.data.practiceTournamentsCompleted == 1)) &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rewardPoints', 'practiceTournamentsCompleted', 'updatedAt']))
-                       ) &&
-                       isValidStudentProfile(request.resource.data);
+      // Action M: Verified Mobile Number OTP Link / Change (requires Firebase Auth phone_number claim + atomic /phone_registry lock)
+      function isValidPhoneOtpSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        return keys.hasOnly(['phoneNumber', 'phoneHash', 'phoneVerified', 'phoneVerifiedAt', 'updatedAt']) &&
+               isValidTenDigitIndianPhone(next.phoneNumber) &&
+               'phoneHash' in next && isValidPhoneHash(next.phoneHash) &&
+               next.phoneVerified == true &&
+               next.phoneVerifiedAt is timestamp && next.phoneVerifiedAt <= request.time &&
+               'phone_number' in request.auth.token &&
+               request.auth.token.phone_number == ('+91' + next.phoneNumber) &&
+               existsAfter(/databases/$(database)/documents/phone_registry/$(next.phoneHash)) &&
+               getAfter(/databases/$(database)/documents/phone_registry/$(next.phoneHash)).data.uid == uid &&
+               getAfter(/databases/$(database)/documents/phone_registry/$(next.phoneHash)).data.verified == true;
+      }
 
-      // Update Rule 2: Student verified referral settlement (+100 pts) & one-time legacy referralCode backfill
-      allow update: if isValidStudentUpdateBase(uid) &&
-                       request.auth.uid == uid &&
-                       (!('banned' in resource.data) || resource.data.banned == false) &&
-                       (
-                         // Action F: Verified Referral Reward (+100 pts per qualified friend, atomic with referrals/{friendUid} -> credited)
-                         (request.resource.data.rewardPoints == resource.data.rewardPoints + 100 &&
-                          'lastCreditedReferralUid' in request.resource.data &&
-                          request.resource.data.lastCreditedReferralUid is string &&
-                          isValidId(request.resource.data.lastCreditedReferralUid) &&
-                          request.resource.data.lastCreditedReferralUid != uid &&
-                          (('referralCount' in resource.data)
-                            ? request.resource.data.referralCount == resource.data.referralCount + 1
-                            : request.resource.data.referralCount == 1) &&
-                          (('referralPointsEarned' in resource.data)
-                            ? request.resource.data.referralPointsEarned == resource.data.referralPointsEarned + 100
-                            : request.resource.data.referralPointsEarned == 100) &&
-                          get(/databases/$(database)/documents/referrals/$(request.resource.data.lastCreditedReferralUid)).data.referrerUid == uid &&
-                          get(/databases/$(database)/documents/referrals/$(request.resource.data.lastCreditedReferralUid)).data.status == 'qualified' &&
-                          getAfter(/databases/$(database)/documents/referrals/$(request.resource.data.lastCreditedReferralUid)).data.status == 'credited' &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                            'rewardPoints', 'referralCount', 'referralPointsEarned', 'lastCreditedReferralUid', 'updatedAt'
-                          ])) ||
+      function isStudentNotBannedSelf() {
+        return !('banned' in resource.data) || resource.data.banned == false;
+      }
 
-                         // Action G: One-time backfill of student's unique referralCode on legacy profiles
-                         (request.resource.data.rewardPoints == resource.data.rewardPoints &&
-                          (!('referralCode' in resource.data) || resource.data.referralCode == null) &&
-                          'referralCode' in request.resource.data &&
-                          isValidReferralCode(request.resource.data.referralCode) &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['referralCode', 'updatedAt']))
-                       ) &&
-                       isValidStudentProfile(request.resource.data);
+      function isValidStreakReceiptAfter(uid, dateKey, streakDay, delta) {
+        let checkIn = getAfter(/databases/$(database)/documents/students/$(uid)/streak_checkins/$(dateKey)).data;
+        return !exists(/databases/$(database)/documents/students/$(uid)/streak_checkins/$(dateKey)) &&
+               existsAfter(/databases/$(database)/documents/students/$(uid)/streak_checkins/$(dateKey)) &&
+               checkIn.streakDay == streakDay &&
+               checkIn.totalBonus == delta;
+      }
 
-      // Update Rule 3: Authorized Admin CRUD update on any student profile
+      function isValidStreakSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        let delta = next.rewardPoints - prev.rewardPoints;
+        let dateKey = next.lastStreakDate;
+        return keys.hasOnly([
+                 'rewardPoints', 'currentStreak', 'bestStreak', 'lastStreakDate',
+                 'streakBonusPointsEarned', 'recentStreakDates',
+                 'dailyPointsDate', 'dailyPointsEarned', 'updatedAt'
+               ]) &&
+               isValidDateKey(dateKey) &&
+               next.currentStreak is int && next.currentStreak >= 1 && next.currentStreak <= 3650 &&
+               (
+                 next.currentStreak == 1 ||
+                 next.currentStreak == prev.currentStreak + 1 ||
+                 (next.currentStreak == prev.currentStreak &&
+                  (!('lastStreakDate' in prev) || prev.lastStreakDate == null) &&
+                  'lastPlayedDate' in prev && prev.lastPlayedDate == dateKey)
+               ) &&
+               next.bestStreak == (next.currentStreak > prev.bestStreak ? next.currentStreak : prev.bestStreak) &&
+               next.rewardPoints is int && next.rewardPoints <= 1000000 &&
+               delta == expectedTotalStreakBonus(next.currentStreak) &&
+               isValidDailyPointsCap(prev, next, delta) &&
+               next.streakBonusPointsEarned == (('streakBonusPointsEarned' in prev ? prev.streakBonusPointsEarned : 0) + delta) &&
+               (!('recentStreakDates' in next) || (next.recentStreakDates is list && next.recentStreakDates.size() <= 14)) &&
+               isValidStreakReceiptAfter(uid, dateKey, next.currentStreak, delta);
+      }
+
+      function isValidDailyExamFinishUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        return next.rewardPoints == prev.rewardPoints &&
+               keys.hasOnly([
+                 'rewardPoints', 'totalScore', 'tournamentsCompleted',
+                 'currentStreak', 'bestStreak', 'lastPlayedDate',
+                 'categoryStats', 'updatedAt'
+               ]) &&
+               next.tournamentsCompleted <= 10000 &&
+               next.totalScore is int &&
+               next.totalScore >= prev.totalScore &&
+               next.totalScore <= prev.totalScore + 50 &&
+               next.totalScore <= 1000000 &&
+               next.currentStreak is int && next.currentStreak >= 0 && next.currentStreak <= 3650 &&
+               next.bestStreak is int && next.bestStreak >= 0 && next.bestStreak <= 3650 &&
+               isValidDateKey(next.lastPlayedDate) &&
+               next.categoryStats is map && next.categoryStats.size() <= 12 &&
+               !exists(/databases/$(database)/documents/students/$(uid)/attempts/$(next.lastPlayedDate)) &&
+               existsAfter(/databases/$(database)/documents/students/$(uid)/attempts/$(next.lastPlayedDate));
+      }
+
+      function isValidPracticeSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        let delta = next.rewardPoints - prev.rewardPoints;
+        let aid = next.lastPracticeAttemptId;
+        return next.practiceTournamentsCompleted == (('practiceTournamentsCompleted' in prev ? prev.practiceTournamentsCompleted : 0) + 1) &&
+               keys.hasOnly([
+                 'rewardPoints', 'practiceTournamentsCompleted', 'lastPracticeAttemptId',
+                 'dailyPointsDate', 'dailyPointsEarned', 'updatedAt'
+               ]) &&
+               isValidId(aid) &&
+               (!('lastPracticeAttemptId' in prev) || aid != prev.lastPracticeAttemptId) &&
+               next.rewardPoints is int && next.rewardPoints <= 1000000 &&
+               delta in [0, 2] &&
+               isValidDailyPointsCap(prev, next, delta) &&
+               next.practiceTournamentsCompleted <= 10000 &&
+               !exists(/databases/$(database)/documents/students/$(uid)/practice_attempts/$(aid)) &&
+               existsAfter(/databases/$(database)/documents/students/$(uid)/practice_attempts/$(aid)) &&
+               getAfter(/databases/$(database)/documents/students/$(uid)/practice_attempts/$(aid)).data.pointsEarned == delta;
+      }
+
+      function isValidPaidTournamentSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        let tid = next.lastPaidTournamentId;
+        let regKey = tid + '_' + uid;
+        let delta = next.rewardPoints - prev.rewardPoints;
+        return 'lastPaidTournamentId' in next &&
+               keys.hasOnly([
+                 'rewardPoints', 'lastPaidTournamentId', 'dailyPointsDate', 'dailyPointsEarned', 'updatedAt'
+               ]) &&
+               next.rewardPoints is int && next.rewardPoints >= 0 && next.rewardPoints <= 1000000 &&
+               isValidId(tid) &&
+               (
+                 (delta < 0 && -delta <= 10000 &&
+                  !exists(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)) &&
+                  existsAfter(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)) &&
+                  getAfter(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)).data.entryFeePaid == -delta) ||
+                 (delta > 0 && delta <= 100000 &&
+                  (
+                    (isValidDailyPointsCap(prev, next, delta) &&
+                     exists(/databases/$(database)/documents/students/$(uid)/paid_attempts/$(tid)) &&
+                     get(/databases/$(database)/documents/students/$(uid)/paid_attempts/$(tid)).data.pointsAllocated == false &&
+                     getAfter(/databases/$(database)/documents/students/$(uid)/paid_attempts/$(tid)).data.pointsAllocated == true &&
+                     getAfter(/databases/$(database)/documents/students/$(uid)/paid_attempts/$(tid)).data.pointsEarned == delta) ||
+                    (exists(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)) &&
+                     get(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)).data.refunded == false &&
+                     getAfter(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)).data.refunded == true &&
+                     getAfter(/databases/$(database)/documents/paid_tournament_registrations/$(regKey)).data.entryFeePaid == delta)
+                  ))
+               );
+      }
+
+      function isValidReferralDocTransition(uid, friendUid) {
+        let refBefore = get(/databases/$(database)/documents/referrals/$(friendUid)).data;
+        return refBefore.referrerUid == uid &&
+               refBefore.status == 'qualified' &&
+               getAfter(/databases/$(database)/documents/referrals/$(friendUid)).data.status == 'credited';
+      }
+
+      function isValidReferralSelfUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        let friendUid = next.lastCreditedReferralUid;
+        return 'lastCreditedReferralUid' in next &&
+               next.rewardPoints == prev.rewardPoints + 100 &&
+               keys.hasOnly([
+                 'rewardPoints', 'referralCount', 'referralPointsEarned', 'lastCreditedReferralUid',
+                 'dailyPointsDate', 'dailyPointsEarned', 'updatedAt'
+               ]) &&
+               next.rewardPoints is int && next.rewardPoints <= 1000000 &&
+               isValidDailyPointsCap(prev, next, 100) &&
+               isValidId(friendUid) &&
+               friendUid != uid &&
+               next.referralCount == (('referralCount' in prev ? prev.referralCount : 0) + 1) &&
+               next.referralPointsEarned == (('referralPointsEarned' in prev ? prev.referralPointsEarned : 0) + 100) &&
+               isValidReferralDocTransition(uid, friendUid);
+      }
+
+      function isValidDailyAttemptSettlement(uid, dateKey, delta) {
+        let before = get(/databases/$(database)/documents/students/$(uid)/attempts/$(dateKey)).data;
+        let after = getAfter(/databases/$(database)/documents/students/$(uid)/attempts/$(dateKey)).data;
+        return exists(/databases/$(database)/documents/students/$(uid)/attempts/$(dateKey)) &&
+               (!('pointsAllocated' in before) || before.pointsAllocated == false) &&
+               before.pointsEarned == 0 &&
+               after.pointsAllocated == true &&
+               after.pointsEarned == delta &&
+               delta == expectedDailyRankPoints(before.passed, after.rank);
+      }
+
+      function isValidRedeemOrDailySettleUpdate(uid, keys) {
+        let next = request.resource.data;
+        let prev = resource.data;
+        let delta = next.rewardPoints - prev.rewardPoints;
+        return keys.hasOnly(['rewardPoints', 'dailyPointsDate', 'dailyPointsEarned', 'updatedAt']) &&
+               next.rewardPoints is int && next.rewardPoints >= 0 && next.rewardPoints <= 1000000 &&
+               (
+                 (delta <= -1000) ||
+                 (delta in [5, 10, 20, 50] &&
+                  isValidDailyPointsCap(prev, next, delta) &&
+                  'lastPlayedDate' in prev && prev.lastPlayedDate is string &&
+                  isValidDailyAttemptSettlement(uid, prev.lastPlayedDate, delta))
+               );
+      }
+
+      function isValidPointsDeltaSelfUpdate(uid, keys) {
+        return ('lastPaidTournamentId' in request.resource.data && isValidPaidTournamentSelfUpdate(uid, keys)) ||
+               isValidRedeemOrDailySettleUpdate(uid, keys);
+      }
+
+      function isValidAdminStudentUpdate(data) {
+        return data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+               data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+               (!('district' in data) || data.district == null || (data.district is string && data.district.size() >= 2 && data.district.size() <= 60)) &&
+               (!('institutionType' in data) || data.institutionType == null || data.institutionType in ['school', 'college', 'govt_aspirant']) &&
+               data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 40 &&
+               data.rewardPoints is int && data.rewardPoints >= 0 && data.rewardPoints <= 1000000 &&
+               data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 1000000 &&
+               data.tournamentsCompleted is int && data.tournamentsCompleted >= 0 && data.tournamentsCompleted <= 10000 &&
+               data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 3650 &&
+               data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 3650 &&
+               (!('dailyPointsEarned' in data) || (data.dailyPointsEarned is int && data.dailyPointsEarned >= 0 && data.dailyPointsEarned <= 500)) &&
+               (!('securityRiskLevel' in data) || data.securityRiskLevel == null || data.securityRiskLevel in ['none', 'flagged']) &&
+               (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() >= 10 && data.phoneNumber.size() <= 20)) &&
+               (!('phoneHash' in data) || data.phoneHash == null || isValidPhoneHash(data.phoneHash)) &&
+               (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+               (!('phoneVerifiedAt' in data) || data.phoneVerifiedAt == null || (data.phoneVerifiedAt is timestamp && data.phoneVerifiedAt <= request.time)) &&
+               (!('banned' in data) || data.banned is bool) &&
+               (!('banReason' in data) || data.banReason == null || (data.banReason is string && data.banReason.size() <= 240));
+      }
+
+      // Authorized Admin CRUD update on any student profile (evaluated first, minimal expression cost)
       allow update: if isAdmin() &&
                        isValidStudentUpdateBase(uid) &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                         'displayName', 'schoolName', 'gradeLevel', 'rewardPoints',
-                         'totalScore', 'tournamentsCompleted', 'currentStreak', 'bestStreak', 'lastPlayedDate',
+                         'displayName', 'schoolName', 'district', 'institutionType', 'gradeLevel',
+                         'phoneNumber', 'phoneHash', 'phoneVerified', 'phoneVerifiedAt',
+                         'address', 'profilePictureUrl', 'rewardPoints',
+                         'totalScore', 'tournamentsCompleted', 'currentStreak', 'bestStreak',
+                         'lastPlayedDate', 'lastStreakDate', 'streakBonusPointsEarned', 'recentStreakDates',
+                         'dailyPointsDate', 'dailyPointsEarned', 'securityRiskLevel',
                          'banned', 'banReason', 'bannedAt', 'updatedAt'
                        ]) &&
-                       isValidStudentProfile(request.resource.data);
+                       isValidAdminStudentUpdate(request.resource.data);
+
+      // Owner self-updates: each guarded branch only computes diff() if its cheap precondition holds
+      allow update: if isSignedIn() &&
+                       request.auth.uid == uid &&
+                       isValidStudentUpdateBase(uid) &&
+                       isStudentNotBannedSelf() &&
+                       (
+                         (request.resource.data.rewardPoints == resource.data.rewardPoints &&
+                          request.resource.data.tournamentsCompleted == resource.data.tournamentsCompleted &&
+                          (!('practiceTournamentsCompleted' in request.resource.data) ||
+                           ('practiceTournamentsCompleted' in resource.data && request.resource.data.practiceTournamentsCompleted == resource.data.practiceTournamentsCompleted)) &&
+                          (
+                            isStudentProfileSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys()) ||
+                            ('phoneVerified' in request.resource.data && request.resource.data.phoneVerified == true &&
+                             isValidPhoneOtpSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys()))
+                          )) ||
+                         ('lastStreakDate' in request.resource.data &&
+                          (!('lastStreakDate' in resource.data) || request.resource.data.lastStreakDate != resource.data.lastStreakDate) &&
+                          isValidStreakSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys())) ||
+                         (request.resource.data.tournamentsCompleted == resource.data.tournamentsCompleted + 1 &&
+                          request.resource.data.rewardPoints == resource.data.rewardPoints &&
+                          isValidDailyExamFinishUpdate(uid, request.resource.data.diff(resource.data).affectedKeys())) ||
+                         ('practiceTournamentsCompleted' in request.resource.data &&
+                          request.resource.data.practiceTournamentsCompleted == (('practiceTournamentsCompleted' in resource.data ? resource.data.practiceTournamentsCompleted : 0) + 1) &&
+                          isValidPracticeSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys())) ||
+                         ('lastCreditedReferralUid' in request.resource.data &&
+                          request.resource.data.rewardPoints == resource.data.rewardPoints + 100 &&
+                          isValidReferralSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys())) ||
+                         (request.resource.data.rewardPoints != resource.data.rewardPoints &&
+                          isValidPointsDeltaSelfUpdate(uid, request.resource.data.diff(resource.data).affectedKeys()))
+                       );
 
       allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
 
       // 1a. Private quiz attempt history for post-quiz review
       match /attempts/{dateKey} {
-        allow get: if isSignedIn() && isValidId(uid) && isValidDateKey(dateKey) && request.auth.uid == uid;
-        allow list: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+        allow get: if isSignedIn() && isValidId(uid) && isValidDateKey(dateKey) && (request.auth.uid == uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
 
         allow create: if isSignedIn() &&
                          isValidId(uid) &&
@@ -498,16 +1041,58 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'dateKey', 'score', 'correctCount', 'wrongCount', 'unansweredCount',
-                           'totalQuestions', 'passed', 'rank', 'durationMillis',
-                           'pointsEarned', 'selectedAnswers', 'questions', 'createdAt'
+                           'totalQuestions', 'passed', 'rank', 'adminRankOverride', 'durationMillis',
+                           'pointsEarned', 'pointsAllocated', 'selectedAnswers', 'questions', 'createdAt'
                          ]) &&
                          isStudentNotBanned(uid);
 
-        allow update, delete: if false;
+        allow update: if isSignedIn() &&
+                         isValidId(uid) &&
+                         isValidDateKey(dateKey) &&
+                         isValidQuizAttempt(incoming()) &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Student one-time Result-Time settlement
+                           (request.auth.uid == uid &&
+                            isStudentNotBanned(uid) &&
+                            incoming().score == existing().score &&
+                            incoming().correctCount == existing().correctCount &&
+                            incoming().wrongCount == existing().wrongCount &&
+                            incoming().unansweredCount == existing().unansweredCount &&
+                            incoming().totalQuestions == existing().totalQuestions &&
+                            incoming().passed == existing().passed &&
+                            incoming().durationMillis == existing().durationMillis &&
+                            (!('pointsAllocated' in existing()) || existing().pointsAllocated == false) &&
+                            existing().pointsEarned == 0 &&
+                            'pointsAllocated' in incoming() &&
+                            incoming().pointsAllocated == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'pointsEarned', 'pointsAllocated'])) ||
+
+                           // Authorized Admin live leaderboard entry & attempt sync
+                           (isAdmin() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'score', 'correctCount', 'wrongCount', 'unansweredCount',
+                              'totalQuestions', 'passed', 'rank', 'adminRankOverride',
+                              'durationMillis', 'pointsEarned', 'pointsAllocated'
+                            ]))
+                         );
+
+        allow delete: if false;
       }
 
       // 1b. Private reward redemption receipts & monthly winner certificates
       match /reward_claims/{claimId} {
+        function hasVerifiedUniquePhoneForClaim(studentUid) {
+          let st = get(/databases/$(database)/documents/students/$(studentUid)).data;
+          return ('phoneVerified' in st && st.phoneVerified == true) &&
+                 ('phoneNumber' in st && isValidTenDigitIndianPhone(st.phoneNumber)) &&
+                 ('phoneHash' in st && isValidPhoneHash(st.phoneHash)) &&
+                 exists(/databases/$(database)/documents/phone_registry/$(st.phoneHash)) &&
+                 get(/databases/$(database)/documents/phone_registry/$(st.phoneHash)).data.uid == studentUid &&
+                 get(/databases/$(database)/documents/phone_registry/$(st.phoneHash)).data.verified == true;
+        }
+
         allow get: if isSignedIn() && isValidId(uid) && isValidId(claimId) && (request.auth.uid == uid || isAdmin());
         allow list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
 
@@ -518,7 +1103,7 @@ service cloud.firestore {
                          isValidRewardClaim(incoming()) &&
                          incoming().uid == request.auth.uid &&
                          ((incoming().rewardCategory == 'winner_certificate' && incoming().pointsCost == 0) ||
-                          incoming().pointsCost >= 1000) &&
+                          (incoming().pointsCost >= 1000 && hasVerifiedUniquePhoneForClaim(uid))) &&
                          incoming().keys().hasAll([
                            'uid', 'rewardId', 'rewardTitle', 'rewardCategory',
                            'pointsCost', 'claimCode', 'status', 'monthKey', 'claimedAt'
@@ -526,6 +1111,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'uid', 'rewardId', 'rewardTitle', 'rewardCategory',
                            'pointsCost', 'cashValueRupees', 'payoutMethod', 'payoutDestination',
+                           'phoneNumber', 'deliveryAddress',
                            'claimCode', 'status', 'monthKey', 'claimedAt'
                          ]) &&
                          exists(/databases/$(database)/documents/students/$(uid)) &&
@@ -544,7 +1130,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 1c. Private 10-question, 5-minute Small Practice Tournament participation receipts (+1 pt each)
+      // 1c. Private 10-question, 5-minute Small Practice Tournament pass-gated receipts (+2 pts on pass >= 6/10, 0 on fail)
       match /practice_attempts/{attemptId} {
         allow get: if isSignedIn() && isValidId(uid) && isValidId(attemptId) && request.auth.uid == uid;
         allow list: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
@@ -559,12 +1145,12 @@ service cloud.firestore {
                          incoming().keys().hasAll([
                            'attemptId', 'uid', 'dateKey', 'modeLabel', 'score',
                            'correctCount', 'wrongCount', 'unansweredCount',
-                           'totalQuestions', 'durationMillis', 'pointsEarned', 'createdAt'
+                           'totalQuestions', 'passed', 'durationMillis', 'pointsEarned', 'createdAt'
                          ]) &&
                          incoming().keys().hasOnly([
                            'attemptId', 'uid', 'dateKey', 'modeLabel', 'score',
                            'correctCount', 'wrongCount', 'unansweredCount',
-                           'totalQuestions', 'durationMillis', 'pointsEarned', 'createdAt'
+                           'totalQuestions', 'passed', 'durationMillis', 'pointsEarned', 'createdAt'
                          ]) &&
                          isStudentNotBanned(uid);
 
@@ -590,6 +1176,103 @@ service cloud.firestore {
                            'messageId', 'uid', 'senderRole', 'topic', 'body', 'status', 'createdAt'
                          ]) &&
                          isStudentNotBanned(uid);
+
+        allow update, delete: if false;
+      }
+
+      // 1e. Private Extra Paid Tournament quiz attempt history & result settlement
+      match /paid_attempts/{tournamentId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(tournamentId) && (request.auth.uid == uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(uid) &&
+                         isValidId(tournamentId) &&
+                         request.auth.uid == uid &&
+                         isValidPaidQuizAttempt(incoming()) &&
+                         incoming().tournamentId == tournamentId &&
+                         incoming().pointsEarned == 0 &&
+                         incoming().pointsAllocated == false &&
+                         incoming().keys().hasAll([
+                           'tournamentId', 'tournamentTitle', 'dateKey', 'score',
+                           'correctCount', 'wrongCount', 'unansweredCount', 'totalQuestions',
+                           'passed', 'rank', 'durationMillis', 'entryFeePaid',
+                           'pointsEarned', 'pointsAllocated', 'selectedAnswers', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'tournamentId', 'tournamentTitle', 'dateKey', 'score',
+                           'correctCount', 'wrongCount', 'unansweredCount', 'totalQuestions',
+                           'passed', 'rank', 'durationMillis', 'entryFeePaid',
+                           'pointsEarned', 'pointsAllocated', 'selectedAnswers', 'questions', 'createdAt'
+                         ]) &&
+                         isStudentNotBanned(uid);
+
+        allow update: if isSignedIn() &&
+                         isValidId(uid) &&
+                         isValidId(tournamentId) &&
+                         isValidPaidQuizAttempt(incoming()) &&
+                         incoming().tournamentId == existing().tournamentId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid == uid &&
+                            isStudentNotBanned(uid) &&
+                            existing().pointsAllocated == false &&
+                            incoming().pointsAllocated == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'pointsEarned', 'pointsAllocated'])) ||
+                           isAdmin()
+                         );
+
+        allow delete: if false;
+      }
+
+      // 1f. Private Daily Streak Check-In & Milestone Bonus Receipts (once per IST dateKey)
+      match /streak_checkins/{dateKey} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidDateKey(dateKey) && (request.auth.uid == uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(uid) &&
+                         isValidDateKey(dateKey) &&
+                         request.auth.uid == uid &&
+                         isValidStreakCheckIn(incoming()) &&
+                         incoming().uid == request.auth.uid &&
+                         incoming().dateKey == dateKey &&
+                         incoming().keys().hasAll([
+                           'uid', 'dateKey', 'streakDay', 'dailyBonus',
+                           'milestoneBonus', 'totalBonus', 'sourceType', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'uid', 'dateKey', 'streakDay', 'dailyBonus',
+                           'milestoneBonus', 'totalBonus', 'sourceType', 'createdAt'
+                         ]) &&
+                         isStudentNotBanned(uid);
+
+        allow update, delete: if false;
+      }
+
+      // 1g. Immutable Append-Only Point Audit Ledger (owner & admin read; create-only; tamper-proof)
+      match /point_ledger/{entryId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(entryId) && (request.auth.uid == uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(uid) &&
+                         isValidId(entryId) &&
+                         isValidPointLedgerEntry(incoming()) &&
+                         incoming().entryId == entryId &&
+                         incoming().uid == uid &&
+                         incoming().keys().hasAll([
+                           'entryId', 'uid', 'dateKey', 'source', 'delta',
+                           'balanceBefore', 'balanceAfter', 'referenceId', 'note', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'entryId', 'uid', 'dateKey', 'source', 'delta',
+                           'balanceBefore', 'balanceAfter', 'referenceId', 'note', 'createdAt'
+                         ]) &&
+                         (
+                           (request.auth.uid == uid && isStudentNotBanned(uid) && incoming().source != 'admin_adjust') ||
+                           isAdmin()
+                         );
 
         allow update, delete: if false;
       }
@@ -680,7 +1363,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 3. Daily Speed Leaderboard Submissions (Public non-PII scoreboard; immutable once submitted)
+    // 3. Daily Speed Leaderboard Submissions (Public non-PII scoreboard; one-time Result-Time point settlement allowed)
     match /tournament_submissions/{submissionId} {
       allow get: if isSignedIn() &&
                     isValidId(submissionId) &&
@@ -699,10 +1382,10 @@ service cloud.firestore {
                          'pointsEarned', 'visibility', 'submittedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'uid', 'dateKey', 'monthKey', 'studentName', 'schoolName',
+                         'uid', 'dateKey', 'monthKey', 'studentName', 'schoolName', 'district', 'institutionType',
                          'gradeLevel', 'score', 'correctCount', 'wrongCount', 'unansweredCount',
-                         'totalQuestions', 'passed', 'rank', 'durationMillis',
-                         'pointsEarned', 'visibility', 'submittedAt'
+                         'totalQuestions', 'passed', 'rank', 'adminRankOverride', 'durationMillis',
+                         'pointsEarned', 'pointsAllocated', 'visibility', 'submittedAt'
                        ]) &&
                        (
                          // Student self-submit (blocked when banned)
@@ -712,7 +1395,59 @@ service cloud.firestore {
                          (isAdmin() && isManagedStudentAfter(incoming().uid))
                        );
 
-      allow update, delete: if false;
+      allow update: if isSignedIn() &&
+                       isValidId(submissionId) &&
+                       isValidSubmission(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().dateKey == existing().dateKey &&
+                       incoming().monthKey == existing().monthKey &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().submittedAt == existing().submittedAt &&
+                       (
+                         // Student one-time Result-Time settlement
+                         (existing().uid == request.auth.uid &&
+                          isStudentNotBanned(request.auth.uid) &&
+                          incoming().score == existing().score &&
+                          incoming().correctCount == existing().correctCount &&
+                          incoming().wrongCount == existing().wrongCount &&
+                          incoming().unansweredCount == existing().unansweredCount &&
+                          incoming().totalQuestions == existing().totalQuestions &&
+                          incoming().passed == existing().passed &&
+                          incoming().durationMillis == existing().durationMillis &&
+                          (!('pointsAllocated' in existing()) || existing().pointsAllocated == false) &&
+                          existing().pointsEarned == 0 &&
+                          'pointsAllocated' in incoming() &&
+                          incoming().pointsAllocated == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'pointsEarned', 'pointsAllocated'])) ||
+
+                         // Student profile display sync (Name, School/College, District, Institution Type, Grade only)
+                         (existing().uid == request.auth.uid &&
+                          isStudentNotBanned(request.auth.uid) &&
+                          incoming().score == existing().score &&
+                          incoming().correctCount == existing().correctCount &&
+                          incoming().wrongCount == existing().wrongCount &&
+                          incoming().unansweredCount == existing().unansweredCount &&
+                          incoming().totalQuestions == existing().totalQuestions &&
+                          incoming().passed == existing().passed &&
+                          incoming().rank == existing().rank &&
+                          incoming().durationMillis == existing().durationMillis &&
+                          incoming().pointsEarned == existing().pointsEarned &&
+                          incoming().diff(existing()).affectedKeys().size() > 0 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel'
+                          ])) ||
+
+                         // Authorized Admin live leaderboard entry edit (rank, score, quiz counts, duration, points)
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel', 'score',
+                            'correctCount', 'wrongCount', 'unansweredCount',
+                            'totalQuestions', 'passed', 'rank', 'adminRankOverride',
+                            'durationMillis', 'pointsEarned', 'pointsAllocated'
+                          ]))
+                       );
+
+      allow delete: if false;
     }
 
     // 4. Monthly Top-Rankers Leaderboard (Public non-PII scoreboard; admin sync allowed for point/profile adjustments)
@@ -733,7 +1468,7 @@ service cloud.firestore {
                          'visibility', 'lastSubmittedAt', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'uid', 'monthKey', 'studentName', 'schoolName', 'gradeLevel',
+                         'uid', 'monthKey', 'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel',
                          'monthlyScore', 'tournamentsPlayed', 'totalDurationMillis',
                          'visibility', 'lastSubmittedAt', 'createdAt', 'updatedAt'
                        ]) &&
@@ -748,8 +1483,8 @@ service cloud.firestore {
                           (
                             // Official daily tournament first entry for the month (0..50 rank-tier pts)
                             (incoming().tournamentsPlayed == 1 && incoming().monthlyScore <= 50) ||
-                            // Small practice tournament first entry for the month (+1 participation pt)
-                            (incoming().tournamentsPlayed == 0 && incoming().monthlyScore == 1)
+                            // Small practice tournament first passing entry for the month (+2 pass pts)
+                            (incoming().tournamentsPlayed == 0 && incoming().monthlyScore == 2)
                           ))
                        );
 
@@ -761,14 +1496,14 @@ service cloud.firestore {
                        incoming().visibility == existing().visibility &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'studentName', 'schoolName', 'gradeLevel', 'monthlyScore',
+                         'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel', 'monthlyScore',
                          'tournamentsPlayed', 'totalDurationMillis', 'lastSubmittedAt', 'updatedAt'
                        ]) &&
                        (
                          // Admin profile display sync or manual monthly points adjustment
                          isAdmin() ||
 
-                         // Student self-update on tournament / practice play (blocked when banned)
+                         // Student self-update on tournament / practice play / Result-Time settlement / profile sync (blocked when banned)
                          (existing().uid == request.auth.uid &&
                           isStudentNotBanned(request.auth.uid) &&
                           incoming().totalDurationMillis >= existing().totalDurationMillis &&
@@ -777,9 +1512,22 @@ service cloud.firestore {
                             (incoming().tournamentsPlayed == existing().tournamentsPlayed + 1 &&
                              incoming().monthlyScore >= existing().monthlyScore &&
                              incoming().monthlyScore <= existing().monthlyScore + 50) ||
-                            // Small practice tournament participation increment (exact +1 pt, tournamentsPlayed unchanged)
+                            // Small practice tournament passing increment (exact +2 pts, tournamentsPlayed unchanged)
                             (incoming().tournamentsPlayed == existing().tournamentsPlayed &&
-                             incoming().monthlyScore == existing().monthlyScore + 1)
+                             incoming().monthlyScore == existing().monthlyScore + 2) ||
+                            // Profile display sync (scores & play counts unchanged)
+                            (incoming().tournamentsPlayed == existing().tournamentsPlayed &&
+                             incoming().totalDurationMillis == existing().totalDurationMillis &&
+                             incoming().monthlyScore == existing().monthlyScore &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel', 'updatedAt'
+                             ])) ||
+                            // Deferred Result-Time rank points settlement (+0..50 tier pts, tournamentsPlayed & totalDurationMillis unchanged)
+                            (incoming().tournamentsPlayed == existing().tournamentsPlayed &&
+                             incoming().totalDurationMillis == existing().totalDurationMillis &&
+                             ((incoming().monthlyScore - existing().monthlyScore) in [0, 5, 10, 20, 50] ||
+                              (incoming().monthlyScore >= existing().monthlyScore &&
+                               (incoming().monthlyScore - existing().monthlyScore) <= 100000)))
                           ))
                        );
 
@@ -803,7 +1551,7 @@ service cloud.firestore {
                          'gradeLevel', 'visibility', 'joinedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'uid', 'dateKey', 'studentName', 'schoolName',
+                         'uid', 'dateKey', 'studentName', 'schoolName', 'district', 'institutionType',
                          'gradeLevel', 'verified', 'visibility', 'joinedAt'
                        ]) &&
                        (
@@ -821,24 +1569,38 @@ service cloud.firestore {
                        (existing().uid == request.auth.uid || isAdmin());
     }
 
-    // 6. Live Tournament Schedule & Rules Config (Public read for signed-in users; admin write only)
+    // 6. Live Tournament Schedule, Announcements & Streak Bonus Config (Public read for signed-in users; admin write only)
     match /app_config/{configId} {
-      allow get: if isSignedIn() && configId == 'tournament_settings';
+      allow get: if isSignedIn() && configId in ['tournament_settings', 'streak_settings'];
       allow list: if false;
 
-      allow create, update: if isAdmin() &&
-                               configId == 'tournament_settings' &&
-                               isValidTournamentSettings(incoming()) &&
-                               incoming().keys().hasAll([
-                                 'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
-                                 'totalQuestions', 'timeLimitMinutes', 'passMark',
-                                 'paused', 'updatedAt'
-                               ]) &&
-                               incoming().keys().hasOnly([
-                                 'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
-                                 'totalQuestions', 'timeLimitMinutes', 'passMark',
-                                 'paused', 'announcement', 'updatedAt'
-                               ]);
+      allow create, update: if isAdmin() && (
+        (configId == 'tournament_settings' &&
+         isValidTournamentSettings(incoming()) &&
+         incoming().keys().hasAll([
+           'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
+           'totalQuestions', 'timeLimitMinutes', 'passMark',
+           'paused', 'updatedAt'
+         ]) &&
+         incoming().keys().hasOnly([
+           'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
+           'resultHourIst', 'resultMinuteIst',
+           'totalQuestions', 'timeLimitMinutes', 'passMark',
+           'paused', 'announcement', 'announcementTitle', 'announcementPriority', 'updatedAt'
+         ])) ||
+        (configId == 'streak_settings' &&
+         isValidStreakSettings(incoming()) &&
+         incoming().keys().hasAll([
+           'enabled', 'day1Bonus', 'day2Bonus', 'day3Bonus', 'day4Bonus', 'day5PlusBonus',
+           'milestone3Bonus', 'milestone7Bonus', 'milestone14Bonus', 'milestone30Bonus',
+           'updatedAt'
+         ]) &&
+         incoming().keys().hasOnly([
+           'enabled', 'day1Bonus', 'day2Bonus', 'day3Bonus', 'day4Bonus', 'day5PlusBonus',
+           'milestone3Bonus', 'milestone7Bonus', 'milestone14Bonus', 'milestone30Bonus',
+           'updatedAt'
+         ]))
+      );
 
       allow delete: if false;
     }
@@ -1028,5 +1790,264 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // 13. Extra Paid Tournaments Catalog (Default daily 8:00 AM & 3:00 PM IST slots + Admin custom paid tournaments)
+    match /paid_tournaments/{tournamentId} {
+      allow get: if isSignedIn() && isValidId(tournamentId);
+      allow list: if isSignedIn() && existing().visibility == 'public_paid_tournament';
+
+      allow create: if isSignedIn() &&
+                       isValidId(tournamentId) &&
+                       isValidPaidTournament(incoming()) &&
+                       incoming().tournamentId == tournamentId &&
+                       incoming().keys().hasAll([
+                         'tournamentId', 'title', 'subtitle', 'dateKey', 'slotType',
+                         'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
+                         'resultHourIst', 'resultMinuteIst', 'entryFeePoints',
+                         'firstPrizePoints', 'secondThirdPrizePoints', 'topTenPrizePoints', 'passPrizePoints',
+                         'totalQuestions', 'timeLimitMinutes', 'passMark',
+                         'status', 'hidden', 'createdByUid', 'visibility', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'tournamentId', 'title', 'subtitle', 'dateKey', 'slotType',
+                         'startHourIst', 'startMinuteIst', 'entryWindowMinutes',
+                         'resultHourIst', 'resultMinuteIst', 'entryFeePoints',
+                         'firstPrizePoints', 'secondThirdPrizePoints', 'topTenPrizePoints', 'passPrizePoints',
+                         'totalQuestions', 'timeLimitMinutes', 'passMark',
+                         'status', 'hidden', 'cancelReason', 'createdByUid', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       (
+                         isAdmin() ||
+                         (
+                           // Deterministic seeding of the two default daily slots (8:00 AM & 3:00 PM IST)
+                           incoming().createdByUid == request.auth.uid &&
+                           incoming().entryFeePoints == 20 &&
+                           incoming().firstPrizePoints == 100 &&
+                           incoming().secondThirdPrizePoints == 50 &&
+                           incoming().topTenPrizePoints == 30 &&
+                           incoming().passPrizePoints == 15 &&
+                           incoming().status == 'active' &&
+                           incoming().hidden == false &&
+                           ((tournamentId == (incoming().dateKey + '_morning_8am') &&
+                             incoming().slotType == 'morning_8am' &&
+                             incoming().startHourIst == 8 &&
+                             incoming().startMinuteIst == 0) ||
+                            (tournamentId == (incoming().dateKey + '_afternoon_3pm') &&
+                             incoming().slotType == 'afternoon_3pm' &&
+                             incoming().startHourIst == 15 &&
+                             incoming().startMinuteIst == 0))
+                         )
+                       );
+
+      allow update, delete: if isAdmin() && isValidId(tournamentId);
+    }
+
+    // 14. Paid Tournament Student Registrations & Automatic Cancellation Refunds (Keyed by {tournamentId}_{uid})
+    match /paid_tournament_registrations/{registrationId} {
+      allow get: if isSignedIn() && isValidId(registrationId);
+      allow list: if isSignedIn() && existing().visibility == 'public_paid_tournament';
+
+      allow create: if isSignedIn() &&
+                       isValidId(registrationId) &&
+                       isValidPaidTournamentRegistration(incoming()) &&
+                       registrationId == (incoming().tournamentId + '_' + incoming().uid) &&
+                       incoming().registrationId == registrationId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().refunded == false &&
+                       incoming().keys().hasAll([
+                         'registrationId', 'tournamentId', 'dateKey', 'uid',
+                         'studentName', 'schoolName', 'gradeLevel',
+                         'entryFeePaid', 'refunded', 'visibility', 'registeredAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'registrationId', 'tournamentId', 'dateKey', 'uid',
+                         'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel',
+                         'entryFeePaid', 'refunded', 'visibility', 'registeredAt', 'refundedAt'
+                       ]) &&
+                       isStudentNotBanned(request.auth.uid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(registrationId) &&
+                       isValidPaidTournamentRegistration(incoming()) &&
+                       incoming().registrationId == existing().registrationId &&
+                       incoming().tournamentId == existing().tournamentId &&
+                       incoming().uid == existing().uid &&
+                       incoming().entryFeePaid == existing().entryFeePaid &&
+                       existing().refunded == false &&
+                       incoming().refunded == true &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['refunded', 'refundedAt']) &&
+                       (
+                         isAdmin() ||
+                         (request.auth.uid == existing().uid &&
+                          exists(/databases/$(database)/documents/paid_tournaments/$(existing().tournamentId)) &&
+                          get(/databases/$(database)/documents/paid_tournaments/$(existing().tournamentId)).data.status == 'cancelled')
+                       );
+
+      allow delete: if isAdmin() && isValidId(registrationId);
+    }
+
+    // 15. Paid Tournament Live Leaderboard Submissions & Result-Time Prize Settlement (Keyed by {tournamentId}_{uid})
+    match /paid_tournament_submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId);
+      allow list: if isSignedIn() && existing().visibility == 'public_paid_tournament';
+
+      allow create: if isSignedIn() &&
+                       isValidId(submissionId) &&
+                       isValidPaidTournamentSubmission(incoming()) &&
+                       submissionId == (incoming().tournamentId + '_' + incoming().uid) &&
+                       incoming().submissionId == submissionId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().pointsEarned == 0 &&
+                       incoming().pointsAllocated == false &&
+                       incoming().keys().hasAll([
+                         'submissionId', 'tournamentId', 'dateKey', 'monthKey', 'uid',
+                         'studentName', 'schoolName', 'gradeLevel', 'score',
+                         'correctCount', 'wrongCount', 'unansweredCount', 'totalQuestions',
+                         'passed', 'rank', 'durationMillis', 'pointsEarned', 'pointsAllocated',
+                         'visibility', 'submittedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'submissionId', 'tournamentId', 'dateKey', 'monthKey', 'uid',
+                         'studentName', 'schoolName', 'district', 'institutionType', 'gradeLevel', 'score',
+                         'correctCount', 'wrongCount', 'unansweredCount', 'totalQuestions',
+                         'passed', 'rank', 'durationMillis', 'pointsEarned', 'pointsAllocated',
+                         'visibility', 'submittedAt'
+                       ]) &&
+                       isStudentNotBanned(request.auth.uid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(submissionId) &&
+                       isValidPaidTournamentSubmission(incoming()) &&
+                       incoming().submissionId == existing().submissionId &&
+                       incoming().tournamentId == existing().tournamentId &&
+                       incoming().uid == existing().uid &&
+                       (
+                         (request.auth.uid == existing().uid &&
+                          isStudentNotBanned(request.auth.uid) &&
+                          existing().pointsAllocated == false &&
+                          incoming().pointsAllocated == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'pointsEarned', 'pointsAllocated'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isAdmin() && isValidId(submissionId);
+    }
+
+    // 16. Tamil Nadu Schools & Colleges Directory (Public read for signed-in users; authenticated student additions & idempotent seeding; admin moderation)
+    match /institutions/{institutionId} {
+      allow get: if isSignedIn() && isValidId(institutionId);
+      allow list: if isSignedIn() && existing().visibility == 'public_institutions';
+
+      allow create: if isSignedIn() &&
+                       isValidId(institutionId) &&
+                       isValidInstitution(incoming()) &&
+                       incoming().institutionId == institutionId &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'institutionId', 'name', 'type', 'district', 'normalizedKey',
+                         'verified', 'visibility', 'createdByUid', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'institutionId', 'name', 'type', 'district', 'normalizedKey',
+                         'verified', 'visibility', 'createdByUid', 'createdAt'
+                       ]) &&
+                       (isAdmin() || isStudentNotBanned(request.auth.uid));
+
+      allow update: if isAdmin() &&
+                       isValidId(institutionId) &&
+                       isValidInstitution(incoming()) &&
+                       incoming().institutionId == existing().institutionId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().keys().hasOnly([
+                         'institutionId', 'name', 'type', 'district', 'normalizedKey',
+                         'verified', 'visibility', 'createdByUid', 'createdAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(institutionId);
+    }
+
+    // 17. Real-Time Security & Fraud Alerts (Student self-report open alerts; strictly Admin read/triage)
+    match /security_alerts/{alertId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(alertId) &&
+                       isValidSecurityAlert(incoming()) &&
+                       incoming().alertId == alertId &&
+                       incoming().status == 'open' &&
+                       (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == null) &&
+                       (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
+                       (!('resolutionNote' in incoming()) || incoming().resolutionNote == null) &&
+                       incoming().keys().hasAll([
+                         'alertId', 'uid', 'studentName', 'alertType', 'severity', 'status',
+                         'summary', 'dailyPointsSnapshot', 'totalPointsSnapshot', 'dateKey', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'alertId', 'uid', 'studentName', 'schoolName', 'district', 'alertType',
+                         'severity', 'status', 'summary', 'details', 'dailyPointsSnapshot',
+                         'totalPointsSnapshot', 'dateKey', 'reviewedByUid', 'reviewedAt',
+                         'resolutionNote', 'createdAt'
+                       ]) &&
+                       (incoming().uid == request.auth.uid || isAdmin());
+
+      allow update: if isAdmin() &&
+                       isValidId(alertId) &&
+                       isValidSecurityAlert(incoming()) &&
+                       incoming().alertId == existing().alertId &&
+                       incoming().uid == existing().uid &&
+                       incoming().alertType == existing().alertType &&
+                       incoming().dateKey == existing().dateKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'reviewedByUid', 'reviewedAt', 'resolutionNote'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    // 18. Global One-Phone-Number-Per-Account Registry (Salted SHA-256 hash keys; exact get only; no list scraping)
+    match /phone_registry/{phoneHash} {
+      allow get: if isSignedIn() && isValidPhoneHash(phoneHash);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidPhoneHash(phoneHash) &&
+                       isValidPhoneRegistryRecord(incoming()) &&
+                       incoming().phoneHash == phoneHash &&
+                       incoming().keys().hasAll(['phoneHash', 'uid', 'verified', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['phoneHash', 'uid', 'verified', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (incoming().uid == request.auth.uid &&
+                          isStudentNotBanned(request.auth.uid) &&
+                          (!incoming().verified ||
+                           ('phone_number' in request.auth.token &&
+                            request.auth.token.phone_number is string &&
+                            request.auth.token.phone_number.size() >= 10)))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidPhoneHash(phoneHash) &&
+                       isValidPhoneRegistryRecord(incoming()) &&
+                       incoming().phoneHash == existing().phoneHash &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['phoneHash', 'uid', 'verified', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (existing().uid == request.auth.uid &&
+                          incoming().uid == request.auth.uid &&
+                          isStudentNotBanned(request.auth.uid) &&
+                          incoming().verified == true &&
+                          'phone_number' in request.auth.token &&
+                          request.auth.token.phone_number is string &&
+                          request.auth.token.phone_number.size() >= 10)
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidPhoneHash(phoneHash) &&
+                       (existing().uid == request.auth.uid || isAdmin());
+    }
   }
 }
+

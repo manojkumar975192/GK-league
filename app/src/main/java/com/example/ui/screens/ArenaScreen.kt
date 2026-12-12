@@ -78,6 +78,7 @@ import com.example.ads.RewardedAdStatus
 import com.example.data.DailyExamRules
 import com.example.data.LeagueTimeUtils
 import com.example.data.PracticeTournamentRules
+import com.example.data.QuestionBankSummary
 import com.example.data.QuizAttempt
 import com.example.data.StudentProfile
 import com.example.data.TamilNaduTextbookData
@@ -85,6 +86,7 @@ import com.example.data.TournamentScheduleEngine
 import com.example.data.TournamentScheduleState
 import com.example.data.TournamentSubmission
 import com.example.data.TournamentWindowPhase
+import com.example.notifications.ExamNotificationToggleBar
 import com.example.ui.components.PracticeRoundTimerPreview
 import com.example.ui.components.TournamentCountdownTimerPanel
 import com.example.ui.theme.ArenaNavyDeep
@@ -121,6 +123,7 @@ fun ArenaScreen(
     todayAttempt: QuizAttempt?,
     dailyLeaderboard: List<TournamentSubmission>,
     lobbyParticipantCount: Int = 0,
+    questionBankSummary: QuestionBankSummary = QuestionBankSummary(),
     rewardedAdController: RewardedAdController,
     abandonedExamNotice: String? = null,
     scheduleNotice: String? = null,
@@ -130,6 +133,7 @@ fun ArenaScreen(
     onStartDailyTournament: () -> Unit,
     onReviewDailyResults: () -> Unit,
     onOpenTournamentLobby: () -> Unit,
+    onOpenPaidTournaments: () -> Unit = {},
     onStartPracticeMixed: () -> Unit,
     onStartPracticeStandard: (Int) -> Unit,
     onStartPracticeSubject: (String) -> Unit,
@@ -309,12 +313,36 @@ fun ArenaScreen(
 
             // Live Admin Announcement Banner (when configured in Admin Console)
             val liveAnnouncement = scheduleState.settings.announcement?.trim().orEmpty()
-            if (liveAnnouncement.isNotEmpty()) {
+            val liveAnnouncementTitle = scheduleState.settings.announcementTitle?.trim().orEmpty()
+            val livePriority = com.example.data.AnnouncementPriority.normalize(
+                scheduleState.settings.announcementPriority
+            )
+            if (liveAnnouncement.isNotEmpty() || liveAnnouncementTitle.isNotEmpty()) {
                 item {
+                    val containerColor = when (livePriority) {
+                        com.example.data.AnnouncementPriority.URGENT -> MaterialTheme.colorScheme.errorContainer
+                        com.example.data.AnnouncementPriority.IMPORTANT -> MaterialTheme.colorScheme.tertiaryContainer
+                        else -> MaterialTheme.colorScheme.primaryContainer
+                    }
+                    val borderColor = when (livePriority) {
+                        com.example.data.AnnouncementPriority.URGENT -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                        com.example.data.AnnouncementPriority.IMPORTANT -> ChampionshipGold.copy(alpha = 0.85f)
+                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    }
+                    val accentTextColor = when (livePriority) {
+                        com.example.data.AnnouncementPriority.URGENT -> MaterialTheme.colorScheme.error
+                        com.example.data.AnnouncementPriority.IMPORTANT -> MaterialTheme.colorScheme.onTertiaryContainer
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    val bodyTextColor = when (livePriority) {
+                        com.example.data.AnnouncementPriority.URGENT -> MaterialTheme.colorScheme.onErrorContainer
+                        com.example.data.AnnouncementPriority.IMPORTANT -> MaterialTheme.colorScheme.onTertiaryContainer
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                    }
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        colors = CardDefaults.cardColors(containerColor = containerColor),
+                        border = BorderStroke(1.dp, borderColor),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -327,17 +355,21 @@ fun ArenaScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "அறிவிப்பு • Announcement",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                text = liveAnnouncementTitle.ifBlank {
+                                    com.example.data.AnnouncementPriority.label(livePriority)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accentTextColor
                             )
-                            Text(
-                                text = liveAnnouncement,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            if (liveAnnouncement.isNotEmpty()) {
+                                Text(
+                                    text = liveAnnouncement,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = bodyTextColor
+                                )
+                            }
                         }
                     }
                 }
@@ -439,6 +471,12 @@ fun ArenaScreen(
                             TournamentCountdownTimerPanel(
                                 scheduleState = scheduleState,
                                 modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Daily Exam Start Notification Alert Toggle (Auto-Enabled + On/Off Switch)
+                            ExamNotificationToggleBar(
+                                startTimeLabel = startTimeLabel,
+                                testTagPrefix = "arena_exam_alert"
                             )
 
                             Spacer(modifier = Modifier.height(2.dp))
@@ -581,6 +619,102 @@ fun ArenaScreen(
                 }
             }
 
+            // Extra Paid Tournaments Card (Daily 8:00 AM & 3:00 PM IST + Admin Special Tournaments)
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("arena_paid_tournaments_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PastelGradients.SoftCardWash)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = ArenaNavyDeep,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EmojiEvents,
+                                        contentDescription = null,
+                                        tint = ChampionshipGold,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "காலை 8:00 AM & மதியம் 3:00 PM போட்டி",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "புள்ளிகள் நுழைவு",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "சிறப்புப் புள்ளிகள் போட்டிகள் (Extra Paid Tournaments)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "தினமும் காலை 8:00 AM மற்றும் மதியம் 3:00 PM சிறப்புப் போட்டிகள் மற்றும் நிர்வாகி நடத்தும் சிறப்புப் போட்டிகளில் புள்ளிகள் செலுத்திப் பங்கேற்று 100 புள்ளிகள் வரை பரிசு வெல்லுங்கள்!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Button(
+                            onClick = onOpenPaidTournaments,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("arena_open_paid_tournaments_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.arena_open_paid_tournaments_cta),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // Small Practice Tournament Spotlight Card (Open during remaining time • Ad-Gated • 10Q • 5m • +1 pt)
             item {
                 Card(
@@ -639,7 +773,7 @@ fun ArenaScreen(
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
-                                    text = "+${PracticeTournamentRules.PARTICIPATION_REWARD_POINTS} புள்ளி / போட்டி",
+                                    text = "+${PracticeTournamentRules.PASS_REWARD_POINTS} புள்ளி (தேர்ச்சி ≥ 6/10)",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -656,7 +790,7 @@ fun ArenaScreen(
                         )
                         Text(
                             text = if (isPracticeAvailable) {
-                                "மற்ற நேரங்களில் எப்போது வேண்டுமானாலும் விளம்பரம் பார்த்து 10 வினா (5 நிமிடம்) சிறிய பயிற்சிப் போட்டியில் பங்கேற்கலாம் — முடிக்கும் ஒவ்வொருவருக்கும் +1 பரிசுப் புள்ளி!"
+                                "மற்ற நேரங்களில் எப்போது வேண்டுமானாலும் விளம்பரம் பார்த்து 10 வினா (5 நிமிடம்) பயிற்சிப் போட்டியில் பங்கேற்கலாம் • சரி: +1, தவறு: -0.25 • 6/10 தேர்ச்சி பெற்றால் +2 பரிசுப் புள்ளிகள்!"
                             } else {
                                 "இப்போது இரவு 8:00 – 8:15 PM IST தினசரி 20 வினா தேர்வு நேரலையில் உள்ளது! அதை முடித்த உடனேயே சிறிய பயிற்சிப் போட்டி திறக்கும்."
                             },
@@ -688,7 +822,7 @@ fun ArenaScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isPracticeAvailable) {
-                                    "விளம்பரம் பார்த்து பயிற்சிப் போட்டி தொடங்கு (+1 புள்ளி)"
+                                    "விளம்பரம் பார்த்து பயிற்சிப் போட்டி தொடங்கு (+${PracticeTournamentRules.PASS_REWARD_POINTS} புள்ளி)"
                                 } else {
                                     "முதலில் இரவு 8 மணி தினசரி தேர்வில் பங்கேற்கவும்"
                                 },
@@ -880,26 +1014,50 @@ fun ArenaScreen(
                 }
             }
 
-            // Tamil Nadu Samacheer Kalvi Class 6–12 Ad-Gated Small Practice Tournaments (10Q • 5m • +1 pt)
+            // Tamil Nadu Samacheer Kalvi Class 6–12 Ad-Gated Small Practice Tournaments (10Q • 5m • +2 pts)
             item {
+                val totalBankLabel = "%,d+".format(questionBankSummary.totalCount)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = stringResource(R.string.arena_practice_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.arena_practice_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("arena_question_bank_count_pill")
+                        ) {
+                            Text(
+                                text = "$totalBankLabel வினாக்கள்",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                     Text(
-                        text = "வகுப்பு 6 முதல் 12 பாடநூல் சிறிய பயிற்சிப் போட்டிகள் — ஒவ்வொரு போட்டியும் விளம்பரத்துடன் திறக்கும் • 10 வினாக்கள் • 5 நிமிடம் • +1 புள்ளி.",
+                        text = "வகுப்பு 6 முதல் 12 சமச்சீர் கல்வி பாடநூல் வினா வங்கி ($totalBankLabel வினாக்கள்) — ஒவ்வொரு பயிற்சிப் போட்டியும் விளம்பரத்துடன் திறக்கும் • 10 வினாக்கள் • 5 நிமிடம் • +${PracticeTournamentRules.PASS_REWARD_POINTS} புள்ளி.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -908,18 +1066,19 @@ fun ArenaScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         itemsIndexed(TamilNaduTextbookData.STANDARDS) { _, std ->
+                            val stdCount = questionBankSummary.countsByStandard[std] ?: 1150
                             Card(
                                 onClick = { requestPracticeUnlock(PendingPracticeRequest.Standard(std)) },
                                 enabled = isPracticeAvailable,
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(
                                     1.2.dp,
                                     if (isPracticeAvailable) ArenaNavyDeep else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
-                                    .width(156.dp)
+                                    .width(164.dp)
                                     .testTag("practice_standard_card_$std")
                             ) {
                                 Column(
@@ -931,7 +1090,7 @@ fun ArenaScreen(
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
-                                            text = "10 வினா • 5 நிமிடம்",
+                                            text = "%,d+ வினாக்கள்".format(stdCount),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -944,7 +1103,11 @@ fun ArenaScreen(
                                         color = ArenaNavyDeep
                                     )
                                     Text(
-                                        text = if (isPracticeAvailable) "விளம்பரம் • +1 புள்ளி →" else "8:15 PM-க்கு பின் திறக்கும்",
+                                        text = if (isPracticeAvailable) {
+                                            "10 வினா • +${PracticeTournamentRules.PASS_REWARD_POINTS} புள்ளி →"
+                                        } else {
+                                            "8:15 PM-க்கு பின் திறக்கும்"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isPracticeAvailable) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -957,29 +1120,74 @@ fun ArenaScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         itemsIndexed(TamilNaduTextbookData.SUBJECTS) { idx, subject ->
+                            val isHigherSecondary = subject in TamilNaduTextbookData.HIGHER_SECONDARY_SUBJECTS
+                            val subjectCount = questionBankSummary.countsBySubject[subject]
                             Card(
                                 onClick = { requestPracticeUnlock(PendingPracticeRequest.Subject(subject)) },
                                 enabled = isPracticeAvailable,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isHigherSecondary) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
-                                    .width(172.dp)
+                                    .width(184.dp)
                                     .testTag("practice_card_$idx")
                             ) {
                                 Column(
                                     modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = subject,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isHigherSecondary) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "11–12",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (subjectCount != null && subjectCount > 0) {
+                                        Text(
+                                            text = "%,d வினாக்கள்".format(subjectCount),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     Text(
-                                        text = subject,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isPracticeAvailable) "10 வினா • 5 நிமிடம் • +1 புள்ளி →" else "8:15 PM-க்கு பின் திறக்கும்",
+                                        text = if (isPracticeAvailable) {
+                                            "10 வினா • 5 நிமிடம் • +${PracticeTournamentRules.PASS_REWARD_POINTS} புள்ளி →"
+                                        } else {
+                                            "8:15 PM-க்கு பின் திறக்கும்"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1028,7 +1236,7 @@ fun ArenaScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "10 வினாக்கள் • 5 நிமிடம் • +1 பரிசுப் புள்ளி",
+                        text = "10 வினாக்கள் • 5 நிமிடம் • -0.25 தவறு • தேர்ச்சி (6/10) = +2 புள்ளி",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.tertiary
                     )
@@ -1037,7 +1245,7 @@ fun ArenaScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "இந்த சிறிய பயிற்சிப் போட்டியைத் திறக்க முழு விளம்பரத்தைப் பார்க்கவும். போட்டியை முடிக்கும் ஒவ்வொரு பங்கேற்பாளருக்கும் +1 பரிசுப் புள்ளி வழங்கப்படும் (வரம்பற்ற வாய்ப்பு).",
+                        text = "இந்த சிறிய பயிற்சிப் போட்டியைத் திறக்க முழு விளம்பரத்தைப் பார்க்கவும். சரியான விடைக்கு +1, தவறான விடைக்கு -0.25 மதிப்பெண். 6/10 மதிப்பெண் பெற்று தேர்ச்சி பெற்றால் +2 பரிசுப் புள்ளிகள் கிடைக்கும் (தோல்விக்கு 0 புள்ளி).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

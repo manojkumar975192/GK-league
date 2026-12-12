@@ -1,9 +1,13 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -76,10 +80,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
@@ -94,7 +102,19 @@ import com.example.ads.InterstitialAdController
 import com.example.ads.RewardedAdController
 import com.example.ads.findHostActivity
 import com.example.data.AdminRepository
+import com.example.data.AppColorPalette
+import com.example.data.AppThemeSettings
+import com.example.data.SecurityAlertRepository
+import com.example.data.StreakSourceType
+import com.example.data.ThemeMode
+import com.example.data.ThemePreferencesViewModel
+import com.example.data.TournamentSubmission
+import com.example.data.TournamentWindowPhase
 import com.example.data.signOutUser
+import com.example.notifications.AdminSecurityNotifier
+import com.example.notifications.ExamNotificationScheduler
+import com.example.security.AppCheckSecurityBootstrap
+import com.example.ui.components.AdminEditLeaderboardEntryDialog
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.ArenaScreen
 import com.example.ui.screens.AuthScreen
@@ -106,18 +126,21 @@ import com.example.ui.screens.GKLeagueTopBar
 import com.example.ui.screens.HelpScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LeaderboardScreen
+import com.example.ui.screens.PaidTournamentsScreen
 import com.example.ui.screens.QuizSprintScreen
 import com.example.ui.screens.ReferAndEarnScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.RulesScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StreakTrackerScreen
 import com.example.ui.screens.StatsScreen
 import com.example.ui.screens.SupportChatScreen
 import com.example.ui.screens.TournamentLobbyScreen
 import com.example.ui.theme.ArenaNavyDeep
-import com.example.ui.theme.DrawerSurfaceLight
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.GKLeagueTheme
 import com.example.ui.theme.PastelGradients
+import com.example.ui.theme.resolveEffectiveDarkTheme
 import com.example.viewmodel.AdminViewModel
 import com.example.viewmodel.GKLeagueViewModel
 import com.example.viewmodel.UiState
@@ -125,6 +148,9 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private fun ensureFirebaseInitialized(context: Context): Boolean {
@@ -141,31 +167,122 @@ private fun ensureFirebaseInitialized(context: Context): Boolean {
 }
 
 class MainActivity : ComponentActivity() {
+    private val notificationOpenRequest = MutableStateFlow(0L)
+    private val adminSecurityOpenRequest = MutableStateFlow(0L)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 0: Ensure FirebaseApp is initialized safely without crashing if google-services.json was omitted
-        ensureFirebaseInitialized(this)
-
-        // STEP 1: Initialize student-safe Google Mobile Ads SDK
-        try {
-            AdMobInitializer.initialize(this)
-        } catch (e: Exception) {
-            Log.e("MainActivity", "AdMob initialization failed", e)
+        // STEP 0: Ensure FirebaseApp & App Check are configured safely (passing launch intent debug token)
+        if (ensureFirebaseInitialized(this)) {
+            AppCheckSecurityBootstrap.configureAppCheck(this, intent)
         }
 
-        // STEP 2: Full edge-to-edge display
-        enableEdgeToEdge()
+        // STEP 1: AdMob/WebView initialization is deferred until after authentication (see GKLeagueRoot)
+        // so the Login screen avoids premature Chromium WebView startup overhead.
+
+        // STEP 2: Initialize daily 8:00 PM IST exam & Admin security notification channels off the main thread
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                ExamNotificationScheduler.initialize(applicationContext)
+                AdminSecurityNotifier.ensureChannel(applicationContext)
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Notification channel initialization failed", e)
+            }
+        }
+        consumeNotificationIntent(intent)
+
+        // STEP 3: Full edge-to-edge display (single initial setup; re-applied only when dark mode toggles)
+        val initialSystemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdge(
+            statusBarStyle = if (initialSystemDark) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            },
+            navigationBarStyle = if (initialSystemDark) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            }
+        )
 
         setContent {
-            GKLeagueTheme {
+            val openExamToken by notificationOpenRequest.collectAsStateWithLifecycle()
+            val openAdminSecurityToken by adminSecurityOpenRequest.collectAsStateWithLifecycle()
+            val themeViewModel: ThemePreferencesViewModel = viewModel(
+                factory = ThemePreferencesViewModel.Factory(applicationContext)
+            )
+            val themeSettings by themeViewModel.themeSettings.collectAsStateWithLifecycle()
+            val effectiveDark = resolveEffectiveDarkTheme(themeSettings.themeMode)
+            var lastAppliedDark by remember { mutableStateOf(initialSystemDark) }
+
+            DisposableEffect(effectiveDark) {
+                if (lastAppliedDark != effectiveDark) {
+                    lastAppliedDark = effectiveDark
+                    enableEdgeToEdge(
+                        statusBarStyle = if (effectiveDark) {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        },
+                        navigationBarStyle = if (effectiveDark) {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        }
+                    )
+                }
+                onDispose { }
+            }
+
+            GKLeagueTheme(themeSettings = themeSettings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    GKLeagueRoot()
+                    GKLeagueRoot(
+                        openExamNotificationToken = openExamToken,
+                        onConsumeExamNotificationToken = { notificationOpenRequest.value = 0L },
+                        openAdminSecurityToken = openAdminSecurityToken,
+                        onConsumeAdminSecurityToken = { adminSecurityOpenRequest.value = 0L },
+                        themeSettings = themeSettings,
+                        onSelectThemeMode = { themeViewModel.setThemeMode(it) },
+                        onToggleDynamicColor = { themeViewModel.setDynamicColorEnabled(it) },
+                        onSelectPalette = { themeViewModel.setPalette(it) },
+                        onResetThemeDefaults = { themeViewModel.resetToDefault() }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (ensureFirebaseInitialized(this)) {
+            AppCheckSecurityBootstrap.configureAppCheck(this, intent)
+        }
+        consumeNotificationIntent(intent)
+    }
+
+    private fun consumeNotificationIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(
+                ExamNotificationScheduler.EXTRA_OPEN_EXAM_FROM_NOTIFICATION,
+                false
+            ) == true
+        ) {
+            intent.removeExtra(ExamNotificationScheduler.EXTRA_OPEN_EXAM_FROM_NOTIFICATION)
+            notificationOpenRequest.value = System.currentTimeMillis()
+        }
+        if (intent?.getBooleanExtra(
+                AdminSecurityNotifier.EXTRA_OPEN_ADMIN_SECURITY,
+                false
+            ) == true
+        ) {
+            intent.removeExtra(AdminSecurityNotifier.EXTRA_OPEN_ADMIN_SECURITY)
+            adminSecurityOpenRequest.value = System.currentTimeMillis()
         }
     }
 }
@@ -185,7 +302,17 @@ private val NAV_DESTINATIONS = listOf(
 )
 
 @Composable
-private fun GKLeagueRoot() {
+private fun GKLeagueRoot(
+    openExamNotificationToken: Long = 0L,
+    onConsumeExamNotificationToken: () -> Unit = {},
+    openAdminSecurityToken: Long = 0L,
+    onConsumeAdminSecurityToken: () -> Unit = {},
+    themeSettings: AppThemeSettings = AppThemeSettings(),
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onToggleDynamicColor: (Boolean) -> Unit = {},
+    onSelectPalette: (AppColorPalette) -> Unit = {},
+    onResetThemeDefaults: () -> Unit = {}
+) {
     val rootContext = LocalContext.current
     val firebaseAuth = remember(rootContext) {
         if (ensureFirebaseInitialized(rootContext)) {
@@ -206,32 +333,6 @@ private fun GKLeagueRoot() {
     val appOpenAdController = remember(rootContext) { AppOpenAdController(rootContext) }
     val interstitialAdController = remember(rootContext) { InterstitialAdController(rootContext) }
     val rewardedAdController = remember(rootContext) { RewardedAdController(rootContext) }
-
-    LaunchedEffect(appOpenAdController, interstitialAdController, rewardedAdController) {
-        appOpenAdController.showWhenReadyOnColdStart { rootContext.findHostActivity() }
-        interstitialAdController.preload()
-        rewardedAdController.preload()
-    }
-
-    DisposableEffect(lifecycleOwner, appOpenAdController) {
-        var wentToBackground = false
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    wentToBackground = true
-                }
-                Lifecycle.Event.ON_START -> {
-                    if (wentToBackground) {
-                        wentToBackground = false
-                        appOpenAdController.showOnForegroundResume(rootContext.findHostActivity())
-                    }
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     var currentUser by remember { mutableStateOf(firebaseAuth.currentUser) }
     var isEmailVerified by remember { mutableStateOf(firebaseAuth.currentUser?.isEmailVerified == true) }
@@ -260,6 +361,36 @@ private fun GKLeagueRoot() {
 
     val user = currentUser
     val isSignedInAndVerified = user != null && isEmailVerified
+
+    LaunchedEffect(isSignedInAndVerified, appOpenAdController, interstitialAdController, rewardedAdController) {
+        if (isSignedInAndVerified) {
+            runCatching { AdMobInitializer.initialize(rootContext.applicationContext) }
+                .onFailure { Log.e("MainActivity", "AdMob initialization failed", it) }
+            appOpenAdController.showWhenReadyOnColdStart { rootContext.findHostActivity() }
+            interstitialAdController.preload()
+            rewardedAdController.preload()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, appOpenAdController, isSignedInAndVerified) {
+        var wentToBackground = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    wentToBackground = true
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (wentToBackground && isSignedInAndVerified) {
+                        wentToBackground = false
+                        appOpenAdController.showOnForegroundResume(rootContext.findHostActivity())
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     DisposableEffect(isSignedInAndVerified) {
         FullScreenAdCoordinator.isInAuthScreen = !isSignedInAndVerified
@@ -299,7 +430,17 @@ private fun GKLeagueRoot() {
                 uid = uid,
                 authDisplayName = signedInDisplayName,
                 authEmail = signedInEmail,
+                interstitialAdController = interstitialAdController,
                 rewardedAdController = rewardedAdController,
+                openExamNotificationToken = openExamNotificationToken,
+                onConsumeExamNotificationToken = onConsumeExamNotificationToken,
+                openAdminSecurityToken = openAdminSecurityToken,
+                onConsumeAdminSecurityToken = onConsumeAdminSecurityToken,
+                themeSettings = themeSettings,
+                onSelectThemeMode = onSelectThemeMode,
+                onToggleDynamicColor = onToggleDynamicColor,
+                onSelectPalette = onSelectPalette,
+                onResetThemeDefaults = onResetThemeDefaults,
                 onSignedOut = {
                     currentUser = null
                     isEmailVerified = false
@@ -317,13 +458,24 @@ private fun AuthenticatedGKLeagueApp(
     uid: String,
     authDisplayName: String?,
     authEmail: String?,
+    interstitialAdController: InterstitialAdController,
     rewardedAdController: RewardedAdController,
+    openExamNotificationToken: Long,
+    onConsumeExamNotificationToken: () -> Unit,
+    openAdminSecurityToken: Long,
+    onConsumeAdminSecurityToken: () -> Unit,
+    themeSettings: AppThemeSettings,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
+    onSelectPalette: (AppColorPalette) -> Unit,
+    onResetThemeDefaults: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val adminRepository = remember(context) { AdminRepository(context.applicationContext) }
+    val securityAlertRepository = remember(context) { SecurityAlertRepository(context.applicationContext) }
 
     val viewModel: GKLeagueViewModel = viewModel(
         key = uid,
@@ -351,6 +503,7 @@ private fun AuthenticatedGKLeagueApp(
     val sendingSupportMessage by viewModel.sendingSupportMessage.collectAsStateWithLifecycle()
     val supportChatError by viewModel.supportChatError.collectAsStateWithLifecycle()
     val profileSaveState by viewModel.profileSaveState.collectAsStateWithLifecycle()
+    val phoneOtpState by viewModel.phoneOtpState.collectAsStateWithLifecycle()
     val quizSession by viewModel.quizSession.collectAsStateWithLifecycle()
     val coachState by viewModel.coachState.collectAsStateWithLifecycle()
     val rewardFeedback by viewModel.rewardFeedback.collectAsStateWithLifecycle()
@@ -366,19 +519,104 @@ private fun AuthenticatedGKLeagueApp(
     val incomingReferralState by viewModel.incomingReferralState.collectAsStateWithLifecycle()
     val referralActionBusy by viewModel.referralActionBusy.collectAsStateWithLifecycle()
     val referralFeedback by viewModel.referralFeedback.collectAsStateWithLifecycle()
+    val paidTournamentsState by viewModel.paidTournamentsState.collectAsStateWithLifecycle()
+    val paidRegistrationsState by viewModel.paidRegistrationsState.collectAsStateWithLifecycle()
+    val myPaidAttemptsState by viewModel.myPaidAttemptsState.collectAsStateWithLifecycle()
+    val selectedPaidLeaderboardTournamentId by viewModel.selectedPaidLeaderboardTournamentId.collectAsStateWithLifecycle()
+    val selectedPaidTournamentLeaderboardState by viewModel.selectedPaidTournamentLeaderboardState.collectAsStateWithLifecycle()
+    val registeringPaidTournamentId by viewModel.registeringPaidTournamentId.collectAsStateWithLifecycle()
+    val paidTournamentFeedback by viewModel.paidTournamentFeedback.collectAsStateWithLifecycle()
+    val streakCheckInsState by viewModel.streakCheckInsState.collectAsStateWithLifecycle()
+    val streakSettings by viewModel.streakSettings.collectAsStateWithLifecycle()
+    val claimingStreakBonus by viewModel.claimingStreakBonus.collectAsStateWithLifecycle()
+    val streakFeedback by viewModel.streakFeedback.collectAsStateWithLifecycle()
+    val questionBankSummary by viewModel.questionBankSummary.collectAsStateWithLifecycle()
+    val institutionDirectory by viewModel.institutionDirectory.collectAsStateWithLifecycle()
+    val deviceIntegrityReport by viewModel.deviceIntegrityReport.collectAsStateWithLifecycle()
+
+    // Real-time background Admin Security Alert listener so Admins get instant Android
+    // notifications whenever any student attempts to exceed 500 pts/day or triggers anti-cheat.
+    LaunchedEffect(isAdmin, uid) {
+        if (isAdmin) {
+            securityAlertRepository.observeSecurityAlerts().collect { alerts ->
+                if (alerts.isNotEmpty()) {
+                    AdminSecurityNotifier.notifyNewOpenAlerts(context, alerts)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(rewardedAdController) {
         rewardedAdController.preload()
     }
 
-    DisposableEffect(quizSession.active) {
-        FullScreenAdCoordinator.isQuizActive = quizSession.active
+    val isLiveQuizInProgress = quizSession.active &&
+        !quizSession.reviewOnly &&
+        quizSession.submittedSummary == null
+    val isLiveQuizSubmitted = quizSession.active &&
+        !quizSession.reviewOnly &&
+        quizSession.submittedSummary != null
+
+    var postSubmitAdHandled by rememberSaveable { mutableStateOf(false) }
+    var awaitingPostSubmitAd by remember { mutableStateOf(false) }
+
+    DisposableEffect(isLiveQuizInProgress) {
+        FullScreenAdCoordinator.isQuizActive = isLiveQuizInProgress
         onDispose { FullScreenAdCoordinator.isQuizActive = false }
     }
 
+    LaunchedEffect(quizSession.active, isLiveQuizInProgress) {
+        if (!quizSession.active) {
+            postSubmitAdHandled = false
+            awaitingPostSubmitAd = false
+        } else if (isLiveQuizInProgress) {
+            postSubmitAdHandled = false
+            awaitingPostSubmitAd = false
+            interstitialAdController.preload()
+        }
+    }
+
+    LaunchedEffect(isLiveQuizSubmitted, postSubmitAdHandled) {
+        if (isLiveQuizSubmitted && !postSubmitAdHandled) {
+            postSubmitAdHandled = true
+            if (interstitialAdController.isAdReady()) {
+                awaitingPostSubmitAd = true
+                FullScreenAdCoordinator.isQuizActive = false
+                interstitialAdController.showAfterTestCompletion(
+                    activity = context.findHostActivity(),
+                    onProceed = { awaitingPostSubmitAd = false }
+                )
+            } else {
+                awaitingPostSubmitAd = false
+                interstitialAdController.preload(force = false)
+            }
+        }
+    }
+
+    val holdResultsForPostSubmitAd = awaitingPostSubmitAd ||
+        (isLiveQuizSubmitted && !postSubmitAdHandled && interstitialAdController.isAdReady())
+
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var activeDrawerOverlay by rememberSaveable { mutableStateOf<DrawerOverlayScreen?>(null) }
+    var adminConsoleInitialTab by rememberSaveable { mutableIntStateOf(0) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    // Keep daily 8:00 PM IST alarm synchronized with live admin tournament settings
+    LaunchedEffect(scheduleState.settings) {
+        ExamNotificationScheduler.syncTournamentSettings(context, scheduleState.settings)
+    }
+
+    // Fire notification immediately if the app is open in foreground when UPCOMING_TODAY transitions to LIVE_OPEN
+    var lastObservedPhase by remember { mutableStateOf(scheduleState.phase) }
+    LaunchedEffect(scheduleState.phase, scheduleState.settings.paused) {
+        val transitionedToLive =
+            lastObservedPhase == TournamentWindowPhase.UPCOMING_TODAY &&
+                scheduleState.phase == TournamentWindowPhase.LIVE_OPEN
+        lastObservedPhase = scheduleState.phase
+        if (transitionedToLive && !scheduleState.settings.paused) {
+            ExamNotificationScheduler.showExamStartNotificationIfNotShownToday(context)
+        }
+    }
 
     val triggerSignOut: () -> Unit = {
         signOutUser(
@@ -497,15 +735,72 @@ private fun AuthenticatedGKLeagueApp(
                     viewModel.recoverAbandonedDailyExamIfNeeded(student)
                     viewModel.syncReferralStateOnStartup(student = student, emailHint = authEmail)
                 }
+
+                LaunchedEffect(uid, deviceIntegrityReport.shouldLockSensitiveFeatures) {
+                    if (deviceIntegrityReport.shouldLockSensitiveFeatures) {
+                        viewModel.reportDeviceIntegrityIfCompromised(student)
+                    }
+                }
+
+                // Deep-link from tapping an Admin Security Alert notification: open Admin Console -> Security tab
+                LaunchedEffect(openAdminSecurityToken, isAdmin) {
+                    if (openAdminSecurityToken > 0L) {
+                        onConsumeAdminSecurityToken()
+                        if (isAdmin) {
+                            if (drawerState.isOpen) drawerState.close()
+                            adminConsoleInitialTab = 4
+                            activeDrawerOverlay = DrawerOverlayScreen.ADMIN_CONSOLE
+                        }
+                    }
+                }
+
+                // Deep-link from tapping the 8:00 PM exam start notification: open 8:00 PM Lobby or start live exam
+                LaunchedEffect(openExamNotificationToken) {
+                    if (openExamNotificationToken > 0L) {
+                        onConsumeExamNotificationToken()
+                        if (drawerState.isOpen) {
+                            drawerState.close()
+                        }
+                        selectedTab = 0
+                        val existingAttempt = (todayAttemptState as? UiState.Success)?.data
+                        if (scheduleState.isOfficialEntryOpen &&
+                            !scheduleState.settings.paused &&
+                            existingAttempt == null
+                        ) {
+                            activeDrawerOverlay = null
+                            viewModel.launchDailyTournament(reviewOnly = false)
+                        } else {
+                            activeDrawerOverlay = DrawerOverlayScreen.TOURNAMENT_LOBBY
+                        }
+                    }
+                }
+                var inlineEditingLeaderboardEntry by remember {
+                    mutableStateOf<Pair<TournamentSubmission, Int>?>(null)
+                }
+                var inlineLeaderboardSaving by remember { mutableStateOf(false) }
+
+                Box(modifier = Modifier.fillMaxSize()) {
                 when {
                 quizSession.active -> {
+                    val dailyList = (dailyLeaderboardState as? UiState.Success)?.data.orEmpty()
                     QuizSprintScreen(
                         session = quizSession,
+                        currentUid = uid,
+                        scheduleState = scheduleState,
+                        dailyLeaderboard = dailyList,
+                        isAdmin = isAdmin,
+                        awaitingPostSubmitAd = holdResultsForPostSubmitAd,
+                        onAdminEditLeaderboardEntry = { entry, rank ->
+                            inlineEditingLeaderboardEntry = entry to rank
+                        },
                         onSelectAnswer = { qIdx, optIdx -> viewModel.selectAnswer(qIdx, optIdx) },
                         onClearAnswer = { qIdx -> viewModel.clearAnswer(qIdx) },
                         onNavigateQuestion = { idx -> viewModel.navigateQuestion(idx) },
                         onSubmit = { viewModel.submitCurrentQuiz() },
                         onQuitAndSubmit = { viewModel.quitAndSubmitOfficialQuiz() },
+                        onAutoSubmitAppSwitchViolation = { count ->
+                            viewModel.autoSubmitQuizForAppSwitchViolation(count)
+                        },
                         onRetryPracticeReward = { viewModel.retryPracticeRewardCredit() },
                         onRetryLoad = {
                             if (quizSession.practiceMode) {
@@ -521,20 +816,67 @@ private fun AuthenticatedGKLeagueApp(
 
                 activeDrawerOverlay == DrawerOverlayScreen.TOURNAMENT_LOBBY -> {
                     val todayAttempt = (todayAttemptState as? UiState.Success)?.data
+                    val dailyList = (dailyLeaderboardState as? UiState.Success)?.data.orEmpty()
                     TournamentLobbyScreen(
                         currentUid = uid,
                         scheduleState = scheduleState,
                         todayAttempt = todayAttempt,
+                        dailyLeaderboard = dailyList,
                         participantsState = lobbyParticipantsState,
                         joiningLobby = joiningLobby,
                         lobbyError = lobbyError,
+                        isAdmin = isAdmin,
+                        onAdminEditLeaderboardEntry = { entry, rank ->
+                            inlineEditingLeaderboardEntry = entry to rank
+                        },
                         onJoinLobby = { viewModel.joinUpcomingTournamentLobby() },
                         onStartLiveExam = {
                             activeDrawerOverlay = null
                             viewModel.launchDailyTournament(reviewOnly = false)
                         },
+                        onOpenFullLeaderboard = {
+                            activeDrawerOverlay = null
+                            selectedTab = 1
+                        },
                         onRetry = { viewModel.retryLobby() },
                         onDismissError = { viewModel.dismissLobbyError() },
+                        onBack = { activeDrawerOverlay = null }
+                    )
+                }
+
+                activeDrawerOverlay == DrawerOverlayScreen.PAID_TOURNAMENTS -> {
+                    PaidTournamentsScreen(
+                        currentUid = uid,
+                        todayDateKey = scheduleState.todayDateKey,
+                        nowMillis = scheduleState.nowMillis,
+                        studentProfile = student,
+                        paidTournamentsState = paidTournamentsState,
+                        paidRegistrationsState = paidRegistrationsState,
+                        myPaidAttemptsState = myPaidAttemptsState,
+                        selectedLeaderboardTournamentId = selectedPaidLeaderboardTournamentId,
+                        selectedLeaderboardState = selectedPaidTournamentLeaderboardState,
+                        registeringTournamentId = registeringPaidTournamentId,
+                        feedback = paidTournamentFeedback,
+                        isAdminUser = isAdmin,
+                        institutionDirectory = institutionDirectory,
+                        deviceIntegrityReport = deviceIntegrityReport,
+                        onDismissFeedback = { viewModel.dismissPaidTournamentFeedback() },
+                        onRegisterTournament = { config ->
+                            viewModel.registerForPaidTournament(config)
+                        },
+                        onStartOrReviewPaidTournament = { config, reviewOnly ->
+                            viewModel.launchPaidTournament(config = config, reviewOnly = reviewOnly)
+                        },
+                        onSelectTournamentLeaderboard = { tournamentId ->
+                            viewModel.selectPaidTournamentForLeaderboard(tournamentId)
+                        },
+                        onRefresh = { viewModel.retryPaidTournaments() },
+                        onOpenAdminConsole = {
+                            if (isAdmin) {
+                                adminConsoleInitialTab = 0
+                                activeDrawerOverlay = DrawerOverlayScreen.ADMIN_CONSOLE
+                            }
+                        },
                         onBack = { activeDrawerOverlay = null }
                     )
                 }
@@ -544,16 +886,47 @@ private fun AuthenticatedGKLeagueApp(
                         existingProfile = student,
                         verifiedEmail = authEmail,
                         saveState = profileSaveState,
-                        onSaveProfile = { name, school, grade ->
+                        phoneOtpState = phoneOtpState,
+                        institutionDirectory = institutionDirectory,
+                        onAddUnlistedInstitution = { instName, instType, instDistrict, onDone, onError ->
+                            viewModel.addUnlistedInstitution(
+                                name = instName,
+                                type = instType,
+                                district = instDistrict,
+                                onSuccess = onDone,
+                                onError = onError
+                            )
+                        },
+                        onSendPhoneOtp = { rawPhone ->
+                            context.findHostActivity()?.let { hostActivity ->
+                                viewModel.startPhoneOtpVerification(hostActivity, rawPhone)
+                            }
+                        },
+                        onResendPhoneOtp = {
+                            context.findHostActivity()?.let { hostActivity ->
+                                viewModel.resendPhoneOtp(hostActivity)
+                            }
+                        },
+                        onVerifyPhoneOtp = { smsCode ->
+                            viewModel.submitPhoneOtpCode(smsCode)
+                        },
+                        onResetPhoneOtp = { viewModel.resetPhoneOtpState() },
+                        onSaveProfile = { name, school, grade, district, instType, phone, addr, profilePic ->
                             viewModel.saveStudentProfile(
                                 displayName = name,
                                 schoolName = school,
                                 gradeLevel = grade,
+                                district = district,
+                                institutionType = instType,
+                                phoneNumber = phone,
+                                address = addr,
+                                profilePictureUrl = profilePic,
                                 onSaved = { activeDrawerOverlay = null }
                             )
                         },
                         onBack = {
                             viewModel.resetProfileSaveState()
+                            viewModel.resetPhoneOtpState()
                             activeDrawerOverlay = null
                         },
                         onSignOut = triggerSignOut
@@ -565,6 +938,44 @@ private fun AuthenticatedGKLeagueApp(
                         dailyAttemptsState = dailyAttemptsHistoryState,
                         practiceAttemptsState = practiceAttemptsHistoryState,
                         rewardClaimsState = rewardClaimsState,
+                        onBack = { activeDrawerOverlay = null }
+                    )
+                }
+
+                activeDrawerOverlay == DrawerOverlayScreen.STREAK_TRACKER -> {
+                    val todayKey = scheduleState.todayDateKey
+                    val hasDailyToday = (todayAttemptState as? UiState.Success)?.data?.dateKey == todayKey ||
+                        student.lastPlayedDate == todayKey
+                    val hasPaidToday = (myPaidAttemptsState as? UiState.Success)?.data?.any { it.dateKey == todayKey } == true
+                    val hasPracticeToday = (practiceAttemptsHistoryState as? UiState.Success)?.data?.any { it.dateKey == todayKey } == true
+                    val qualifyingSourceToday = when {
+                        hasDailyToday -> StreakSourceType.DAILY_EXAM
+                        hasPaidToday -> StreakSourceType.PAID_TOURNAMENT
+                        hasPracticeToday -> StreakSourceType.PRACTICE_TEST
+                        else -> null
+                    }
+                    StreakTrackerScreen(
+                        student = student,
+                        todayDateKey = todayKey,
+                        checkInsState = streakCheckInsState,
+                        qualifyingSourceToday = qualifyingSourceToday,
+                        claimingBonus = claimingStreakBonus,
+                        feedback = streakFeedback,
+                        streakSettings = streakSettings,
+                        onClaimTodayBonus = { source ->
+                            viewModel.claimTodayStreakBonusIfEligible(source)
+                        },
+                        onDismissFeedback = { viewModel.dismissStreakFeedback() },
+                        onStartPractice = {
+                            activeDrawerOverlay = null
+                            viewModel.launchPracticeTournamentMixed()
+                        },
+                        onOpenDailyLobby = {
+                            activeDrawerOverlay = DrawerOverlayScreen.TOURNAMENT_LOBBY
+                        },
+                        onOpenPaidTournaments = {
+                            activeDrawerOverlay = DrawerOverlayScreen.PAID_TOURNAMENTS
+                        },
                         onBack = { activeDrawerOverlay = null }
                     )
                 }
@@ -614,6 +1025,18 @@ private fun AuthenticatedGKLeagueApp(
                     )
                 }
 
+                activeDrawerOverlay == DrawerOverlayScreen.SETTINGS -> {
+                    SettingsScreen(
+                        themeSettings = themeSettings,
+                        examStartTimeLabel = scheduleState.settings.formattedStartTimeIst(),
+                        onSelectThemeMode = onSelectThemeMode,
+                        onToggleDynamicColor = onToggleDynamicColor,
+                        onSelectPalette = onSelectPalette,
+                        onResetToDefault = onResetThemeDefaults,
+                        onBack = { activeDrawerOverlay = null }
+                    )
+                }
+
                 activeDrawerOverlay == DrawerOverlayScreen.ADMIN_CONSOLE && isAdmin -> {
                     val adminViewModel: AdminViewModel = viewModel(
                         key = "admin_$uid",
@@ -621,7 +1044,11 @@ private fun AuthenticatedGKLeagueApp(
                     )
                     AdminConsoleScreen(
                         adminViewModel = adminViewModel,
-                        onBack = { activeDrawerOverlay = null }
+                        initialTab = adminConsoleInitialTab,
+                        onBack = {
+                            adminConsoleInitialTab = 0
+                            activeDrawerOverlay = null
+                        }
                     )
                 }
 
@@ -663,6 +1090,9 @@ private fun AuthenticatedGKLeagueApp(
                                         DrawerDestination.TOURNAMENT_LOBBY -> {
                                             activeDrawerOverlay = DrawerOverlayScreen.TOURNAMENT_LOBBY
                                         }
+                                        DrawerDestination.PAID_TOURNAMENTS -> {
+                                            activeDrawerOverlay = DrawerOverlayScreen.PAID_TOURNAMENTS
+                                        }
                                         DrawerDestination.EDIT_PROFILE -> {
                                             viewModel.resetProfileSaveState()
                                             activeDrawerOverlay = DrawerOverlayScreen.EDIT_PROFILE
@@ -673,6 +1103,9 @@ private fun AuthenticatedGKLeagueApp(
                                         DrawerDestination.REWARD_STORE -> {
                                             activeDrawerOverlay = null
                                             selectedTab = 3
+                                        }
+                                        DrawerDestination.STREAK_TRACKER -> {
+                                            activeDrawerOverlay = DrawerOverlayScreen.STREAK_TRACKER
                                         }
                                         DrawerDestination.REFER_AND_EARN -> {
                                             activeDrawerOverlay = DrawerOverlayScreen.REFER_AND_EARN
@@ -685,6 +1118,9 @@ private fun AuthenticatedGKLeagueApp(
                                         }
                                         DrawerDestination.HELP -> {
                                             activeDrawerOverlay = DrawerOverlayScreen.HELP
+                                        }
+                                        DrawerDestination.SETTINGS -> {
+                                            activeDrawerOverlay = DrawerOverlayScreen.SETTINGS
                                         }
                                         DrawerDestination.ADMIN_CONSOLE -> {
                                             if (isAdmin) {
@@ -713,6 +1149,7 @@ private fun AuthenticatedGKLeagueApp(
                                             todayAttempt = todayAttempt,
                                             dailyLeaderboard = dailyList,
                                             lobbyParticipantCount = (lobbyParticipantsState as? UiState.Success)?.data?.size ?: 0,
+                                            questionBankSummary = questionBankSummary,
                                             rewardedAdController = rewardedAdController,
                                             abandonedExamNotice = abandonedExamNotice,
                                             scheduleNotice = scheduleNotice,
@@ -723,6 +1160,9 @@ private fun AuthenticatedGKLeagueApp(
                                             onReviewDailyResults = { viewModel.launchDailyTournament(reviewOnly = true) },
                                             onOpenTournamentLobby = {
                                                 activeDrawerOverlay = DrawerOverlayScreen.TOURNAMENT_LOBBY
+                                            },
+                                            onOpenPaidTournaments = {
+                                                activeDrawerOverlay = DrawerOverlayScreen.PAID_TOURNAMENTS
                                             },
                                             onStartPracticeMixed = { viewModel.launchPracticeTournamentMixed() },
                                             onStartPracticeStandard = { std -> viewModel.launchPracticeByStandard(std) },
@@ -735,9 +1175,15 @@ private fun AuthenticatedGKLeagueApp(
                                             currentMonthKey = scheduleState.currentMonthKey,
                                             selectedMonthKey = selectedMonthKey,
                                             selectedMonthOffset = selectedMonthOffset,
+                                            scheduleState = scheduleState,
+                                            isAdmin = isAdmin,
+                                            onAdminEditLeaderboardEntry = { entry, rank ->
+                                                inlineEditingLeaderboardEntry = entry to rank
+                                            },
                                             top100CurrentMonthState = top100CurrentMonthState,
                                             dailyState = dailyLeaderboardState,
                                             monthlyState = selectedMonthlyLeaderboardState,
+                                            institutionDirectory = institutionDirectory,
                                             onStepMonth = { delta -> viewModel.stepLeaderboardMonth(delta) },
                                             onRetryMonthly = { viewModel.retryLeaderboardMonth() },
                                             onRetryTop100 = { viewModel.retryTop100CurrentMonth() }
@@ -759,12 +1205,32 @@ private fun AuthenticatedGKLeagueApp(
                                             claimingRewardId = claimingRewardId,
                                             rewardFeedback = rewardFeedback,
                                             catalogItems = liveRewardCatalog,
+                                            deviceIntegrityReport = deviceIntegrityReport,
+                                            phoneOtpState = phoneOtpState,
+                                            onSendPhoneOtp = { rawPhone ->
+                                                context.findHostActivity()?.let { hostActivity ->
+                                                    viewModel.startPhoneOtpVerification(hostActivity, rawPhone)
+                                                }
+                                            },
+                                            onResendPhoneOtp = {
+                                                context.findHostActivity()?.let { hostActivity ->
+                                                    viewModel.resendPhoneOtp(hostActivity)
+                                                }
+                                            },
+                                            onVerifyPhoneOtp = { smsCode ->
+                                                viewModel.submitPhoneOtpCode(smsCode)
+                                            },
+                                            onResetPhoneOtp = { viewModel.resetPhoneOtpState() },
                                             onClaimReward = { item -> viewModel.claimReward(item) },
                                             onClaimCashPayout = { pts, upi, onDone ->
                                                 viewModel.claimCashPayout(pts, upi, onDone)
                                             },
                                             onOpenReferAndEarn = {
                                                 activeDrawerOverlay = DrawerOverlayScreen.REFER_AND_EARN
+                                            },
+                                            onOpenEditProfile = {
+                                                viewModel.resetProfileSaveState()
+                                                activeDrawerOverlay = DrawerOverlayScreen.EDIT_PROFILE
                                             },
                                             onDismissFeedback = { viewModel.dismissRewardFeedback() }
                                         )
@@ -780,7 +1246,7 @@ private fun AuthenticatedGKLeagueApp(
                                 ) {
                                     NavigationRail(
                                         modifier = Modifier.fillMaxHeight(),
-                                        containerColor = DrawerSurfaceLight
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                     ) {
                                         Spacer(modifier = Modifier.height(12.dp))
                                         NAV_DESTINATIONS.forEachIndexed { idx, dest ->
@@ -845,7 +1311,7 @@ private fun AuthenticatedGKLeagueApp(
                                             BannerAdSlot(pinned = true)
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                             NavigationBar(
-                                                containerColor = DrawerSurfaceLight,
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 tonalElevation = 0.dp
                                             ) {
                                                 NAV_DESTINATIONS.forEachIndexed { idx, dest ->
@@ -883,7 +1349,119 @@ private fun AuthenticatedGKLeagueApp(
                         }
                     }
                 }
-            }
+                }
+
+                val activeStreakBanner = streakFeedback
+                if (activeStreakBanner != null &&
+                    !activeStreakBanner.isError &&
+                    activeDrawerOverlay != DrawerOverlayScreen.STREAK_TRACKER &&
+                    !holdResultsForPostSubmitAd
+                ) {
+                    LaunchedEffect(activeStreakBanner.message) {
+                        kotlinx.coroutines.delay(7000L)
+                        viewModel.dismissStreakFeedback()
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .fillMaxWidth()
+                            .widthIn(max = 560.dp)
+                            .testTag("streak_award_toast_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = activeStreakBanner.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!quizSession.active) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel.dismissStreakFeedback()
+                                        activeDrawerOverlay = DrawerOverlayScreen.STREAK_TRACKER
+                                    },
+                                    modifier = Modifier.testTag("streak_toast_open_tracker")
+                                ) {
+                                    Text(
+                                        text = "காண்க",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { viewModel.dismissStreakFeedback() },
+                                modifier = Modifier.testTag("streak_toast_dismiss")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "மூடு"
+                                )
+                            }
+                        }
+                    }
+                }
+                }
+
+                val editingTarget = inlineEditingLeaderboardEntry
+                if (editingTarget != null && isAdmin) {
+                    val (targetEntry, displayedRank) = editingTarget
+                    val inlineAdminRepo = remember(context) { AdminRepository(context) }
+                    AdminEditLeaderboardEntryDialog(
+                        entry = targetEntry,
+                        currentDisplayRank = displayedRank,
+                        passMark = scheduleState.settings.passMark,
+                        busy = inlineLeaderboardSaving,
+                        onDismiss = {
+                            if (!inlineLeaderboardSaving) {
+                                inlineEditingLeaderboardEntry = null
+                            }
+                        },
+                        onSave = { rank, pinRank, totalQuestions, correctCount, wrongCount, score, passed, durationSeconds, pointsEarned, pointsAllocated, reason ->
+                            if (!inlineLeaderboardSaving) {
+                                inlineLeaderboardSaving = true
+                                scope.launch {
+                                    inlineAdminRepo.editTournamentSubmissionAsAdmin(
+                                        existing = targetEntry,
+                                        rank = rank,
+                                        adminRankOverride = pinRank,
+                                        totalQuestions = totalQuestions,
+                                        correctCount = correctCount,
+                                        wrongCount = wrongCount,
+                                        score = score,
+                                        passed = passed,
+                                        durationSeconds = durationSeconds,
+                                        pointsEarned = pointsEarned,
+                                        pointsAllocated = pointsAllocated,
+                                        maxDurationMillis = scheduleState.settings.timeLimitMillis,
+                                        reason = reason
+                                    )
+                                    inlineLeaderboardSaving = false
+                                    inlineEditingLeaderboardEntry = null
+                                }
+                            }
+                        }
+                    )
+                }
             }
         }
     }

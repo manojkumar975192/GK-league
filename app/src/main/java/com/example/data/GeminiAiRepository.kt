@@ -112,7 +112,7 @@ class GeminiAiRepository {
                     content {
                         image(scaled)
                         text(
-                            "Inspect this uploaded student ID card photo for Tamil GK League registration. " +
+                            "Inspect this uploaded student ID card photo for Tamil Vinaval registration. " +
                                 "The card may contain Tamil or English text (common in Tamil Nadu & Tamil-medium schools/colleges). " +
                                 "Determine if it appears to be a student ID card, and extract fullName, schoolName, studentIdNumber, " +
                                 "and gradeLevel (choose one of: தொடக்கப் பள்ளி, நடுநிலைப் பள்ளி, உயர்நிலைப் பள்ளி, கல்லூரி, அனைத்து வயது). " +
@@ -155,7 +155,7 @@ class GeminiAiRepository {
                 coroutineScope {
                     val part1Deferred = async {
                         val response = quizModel.generateContent(
-                            "Generate Part 1 (EXACTLY 25 unique multiple-choice questions) for today's Tamil GK League Daily Test ($dateKey) " +
+                            "Generate Part 1 (EXACTLY 25 unique multiple-choice questions) for today's Tamil Vinaval Daily Test ($dateKey) " +
                                 "ENTIRELY IN CLEAR, NATURAL TAMIL (தமிழ்). " +
                                 "Focus Part 1 on: தமிழ் இலக்கியம் (திருக்குறள், சங்க இலக்கியம்), வரலாறு (தமிழ்நாடு & இந்திய வரலாறு, சுதந்திரப் போராட்டம்), " +
                                 "மற்றும் இந்திய அரசியலமைப்பு & பண்பாடு. " +
@@ -170,7 +170,7 @@ class GeminiAiRepository {
 
                     val part2Deferred = async {
                         val response = quizModel.generateContent(
-                            "Generate Part 2 (EXACTLY 25 unique multiple-choice questions) for today's Tamil GK League Daily Test ($dateKey) " +
+                            "Generate Part 2 (EXACTLY 25 unique multiple-choice questions) for today's Tamil Vinaval Daily Test ($dateKey) " +
                                 "ENTIRELY IN CLEAR, NATURAL TAMIL (தமிழ்). " +
                                 "Focus Part 2 on: அறிவியல் (இயற்பியல், வேதியியல், உயிரியல், விண்வெளி), புவியியல் (தமிழ்நாடு, இந்தியா, உலகம்), " +
                                 "தொழில்நுட்பம், விளையாட்டு, மற்றும் நடப்பு நிகழ்வுகள். " +
@@ -227,7 +227,7 @@ class GeminiAiRepository {
         return try {
             val response = withTimeout(60_000L) {
                 quizModel.generateContent(
-                    "Generate a 6-question Tamil GK League AI Practice Sprint ENTIRELY IN CLEAR TAMIL (தமிழ்) on the topic '$category' " +
+                    "Generate a 6-question Tamil Vinaval AI Practice Sprint ENTIRELY IN CLEAR TAMIL (தமிழ்) on the topic '$category' " +
                         "for a student at level '$gradeLevel'. " +
                         "Include 2 எளிது, 2 நடுத்தரம், and 2 சவால் questions with 4 distinct Tamil options, exact correctIndex (0..3), " +
                         "and a concise Tamil educational explanation for each question."
@@ -268,7 +268,7 @@ class GeminiAiRepository {
             }
         }
         val prompt = """
-            நீங்கள் தமிழ் GK League மாணவர் ${student.displayName} (${student.gradeLevel}) அவர்களுக்கான AI படிப்பு வழிகாட்டி.
+            நீங்கள் தமிழ் Vinaval மாணவர் ${student.displayName} (${student.gradeLevel}) அவர்களுக்கான AI படிப்பு வழிகாட்டி.
             தினசரி தேர்வு விதிகள்: 50 வினாக்கள், 25 நிமிட நேர வரம்பு, தவறான விடைக்கு -0.25 எதிர்மறை மதிப்பெண், தேர்ச்சி மதிப்பெண் 35/50.
             பரிசுப் புள்ளிகள்: 1–10 இடம் = 50 புள்ளி, 11–20 = 20 புள்ளி, 21–30 = 10 புள்ளி, பிற தேர்ச்சியாளர்கள் = 5 புள்ளி, தோல்வி = 0 புள்ளி.
             மாணவரின் தற்போதைய புள்ளிவிவரங்கள்:

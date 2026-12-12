@@ -59,8 +59,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +74,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.DailyExamRules
 import com.example.data.LeagueTimeUtils
+import com.example.data.TournamentScheduleEngine
+import com.example.data.TournamentScheduleState
+import com.example.data.TournamentSubmission
+import com.example.security.PointSecurityPolicy
 import com.example.ui.components.ActiveRoundCountdownTimerBar
+import com.example.ui.components.ExamAntiCheatWarningBadge
+import com.example.ui.components.ExamAntiCheatWarningDialog
+import com.example.ui.components.ExamAppSwitchMonitor
+import com.example.ui.components.ExamCopyProtectionBox
+import com.example.ui.components.ExamScreenCaptureGuard
+import com.example.ui.components.FairPlaySecurityInfoDialog
+import com.example.ui.components.FairPlayShieldBadge
+import com.example.ui.components.LiveTournamentLeaderboardCard
+import com.example.ui.components.SecureExamDialogProperties
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.PastelGradients
@@ -81,11 +96,18 @@ import com.example.viewmodel.QuizSessionState
 @Composable
 fun QuizSprintScreen(
     session: QuizSessionState,
+    currentUid: String = "",
+    scheduleState: TournamentScheduleState = TournamentScheduleEngine.evaluate(),
+    dailyLeaderboard: List<TournamentSubmission> = emptyList(),
+    isAdmin: Boolean = false,
+    awaitingPostSubmitAd: Boolean = false,
+    onAdminEditLeaderboardEntry: ((entry: TournamentSubmission, displayRank: Int) -> Unit)? = null,
     onSelectAnswer: (questionIndex: Int, optionIndex: Int) -> Unit,
     onClearAnswer: (questionIndex: Int) -> Unit,
     onNavigateQuestion: (Int) -> Unit,
     onSubmit: () -> Unit,
     onQuitAndSubmit: () -> Unit,
+    onAutoSubmitAppSwitchViolation: (Int) -> Unit = {},
     onRetryPracticeReward: () -> Unit = {},
     onRetryLoad: () -> Unit,
     onClose: () -> Unit,
@@ -101,9 +123,32 @@ fun QuizSprintScreen(
         session.submittedSummary == null
     var showQuitConfirm by remember { mutableStateOf(false) }
     var showPracticeQuitConfirm by remember { mutableStateOf(false) }
+    var showFairPlayInfo by remember { mutableStateOf(false) }
+    var appSwitchWarnings by rememberSaveable(session.tournament?.docId) { mutableIntStateOf(0) }
+    var activeWarningDialogStrike by remember { mutableStateOf<Int?>(null) }
+
+    // Block screenshots, screen recording, and Recent Apps preview across live tests & answer review
+    ExamScreenCaptureGuard(enabled = true)
+
+    // 2-warning app-switch anti-cheat policy for Live Daily 8 PM & Paid Tournaments:
+    // Strikes 1 & 2 show a secured warning dialog; Strike 3 immediately auto-submits and alerts Admin.
+    ExamAppSwitchMonitor(
+        enabled = isActiveOfficialExam && !session.submitting,
+        currentStrikes = appSwitchWarnings,
+        onAppSwitchViolation = { newStrike ->
+            appSwitchWarnings = newStrike
+            if (newStrike > PointSecurityPolicy.MAX_EXAM_APP_SWITCH_WARNINGS) {
+                activeWarningDialogStrike = null
+                onAutoSubmitAppSwitchViolation(newStrike)
+            } else {
+                activeWarningDialogStrike = newStrike
+            }
+        }
+    )
 
     BackHandler {
         when {
+            awaitingPostSubmitAd -> Unit
             isActiveOfficialExam -> {
                 if (!session.submitting) {
                     showQuitConfirm = true
@@ -118,7 +163,8 @@ fun QuizSprintScreen(
         }
     }
 
-    // நேரத் தேர்வின் நேர்மையைக் காக்க விளம்பரமில்லா முழுத்திரை அமைப்பு
+    // நேரத் தேர்வின் நேர்மையைக் காக்க விளம்பரமில்லா, ஸ்கிரீன்ஷாட் மற்றும் நகலெடுப்புத் தடையுடன் முழுத்திரை அமைப்பு
+    ExamCopyProtectionBox {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -211,10 +257,46 @@ fun QuizSprintScreen(
                 }
             }
 
+            awaitingPostSubmitAd && session.submittedSummary != null && session.tournament != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(28.dp)
+                        .testTag("quiz_preparing_results_view"),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 3.5.dp
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text(
+                        text = "முடிவுகள் தயாராகிறது…",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "உங்கள் மதிப்பெண் மற்றும் விடை விளக்கங்கள் உடனடியாகத் திறக்கப்படும்.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
             session.submittedSummary != null && session.tournament != null -> {
                 QuizResultsAndExplanations(
                     session = session,
+                    currentUid = currentUid,
+                    scheduleState = scheduleState,
+                    dailyLeaderboard = dailyLeaderboard,
+                    isAdmin = isAdmin,
+                    onAdminEditLeaderboardEntry = onAdminEditLeaderboardEntry,
                     onRetryPracticeReward = onRetryPracticeReward,
+                    onShowFairPlayInfo = { showFairPlayInfo = true },
                     onClose = onClose,
                     onOpenLeaderboard = onOpenLeaderboard
                 )
@@ -223,10 +305,12 @@ fun QuizSprintScreen(
             session.tournament != null -> {
                 ActiveQuizSprintContent(
                     session = session,
+                    appSwitchWarnings = appSwitchWarnings,
                     onSelectAnswer = onSelectAnswer,
                     onClearAnswer = onClearAnswer,
                     onNavigateQuestion = onNavigateQuestion,
                     onSubmit = onSubmit,
+                    onShowFairPlayInfo = { showFairPlayInfo = true },
                     onRequestClose = {
                         when {
                             isActiveOfficialExam -> {
@@ -247,11 +331,26 @@ fun QuizSprintScreen(
         }
     }
 
+    if (showFairPlayInfo) {
+        FairPlaySecurityInfoDialog(
+            onDismiss = { showFairPlayInfo = false }
+        )
+    }
+
+    val warningStrikeToShow = activeWarningDialogStrike
+    if (warningStrikeToShow != null && isActiveOfficialExam) {
+        ExamAntiCheatWarningDialog(
+            warningCount = warningStrikeToShow,
+            onDismiss = { activeWarningDialogStrike = null }
+        )
+    }
+
     if (showQuitConfirm && isActiveOfficialExam) {
         val totalCount = session.tournament?.questions?.size ?: DailyExamRules.TOTAL_QUESTIONS
         val answeredCount = session.selectedAnswers.size
         AlertDialog(
             onDismissRequest = { showQuitConfirm = false },
+            properties = SecureExamDialogProperties,
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
@@ -293,6 +392,7 @@ fun QuizSprintScreen(
     if (showPracticeQuitConfirm && isActivePracticeTournament) {
         AlertDialog(
             onDismissRequest = { showPracticeQuitConfirm = false },
+            properties = SecureExamDialogProperties,
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
@@ -330,15 +430,18 @@ fun QuizSprintScreen(
             }
         )
     }
+    }
 }
 
 @Composable
 private fun ActiveQuizSprintContent(
     session: QuizSessionState,
+    appSwitchWarnings: Int = 0,
     onSelectAnswer: (Int, Int) -> Unit,
     onClearAnswer: (Int) -> Unit,
     onNavigateQuestion: (Int) -> Unit,
     onSubmit: () -> Unit,
+    onShowFairPlayInfo: () -> Unit,
     onRequestClose: () -> Unit
 ) {
     val tournament = session.tournament ?: return
@@ -359,7 +462,7 @@ private fun ActiveQuizSprintContent(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // மேல் பட்டி: வெளியேறு + தலைப்பு
+        // மேல் பட்டி: வெளியேறு + தலைப்பு + பாதுகாப்பு முத்திரை
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -377,10 +480,10 @@ private fun ActiveQuizSprintContent(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (session.practiceMode) {
-                        tournament.title.ifBlank { "சிறிய பயிற்சிப் போட்டி (5 நிமிடம்)" }
-                    } else {
-                        "தினசரி 10 நிமிடத் தேர்வு"
+                    text = when {
+                        session.practiceMode -> tournament.title.ifBlank { "சிறிய பயிற்சிப் போட்டி (5 நிமிடம்)" }
+                        session.paidTournamentConfig != null -> session.paidTournamentConfig.title
+                        else -> "தினசரி 10 நிமிடத் தேர்வு"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -392,6 +495,14 @@ private fun ActiveQuizSprintContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (!session.practiceMode && appSwitchWarnings > 0) {
+                ExamAntiCheatWarningBadge(warnings = appSwitchWarnings)
+            }
+            FairPlayShieldBadge(
+                compact = true,
+                onClick = onShowFairPlayInfo,
+                modifier = Modifier.testTag("quiz_fair_play_badge")
+            )
         }
 
         // Visual Live Countdown Timer Bar (05:00 Practice Round / 10:00 8:00 PM Exam)
@@ -432,7 +543,7 @@ private fun ActiveQuizSprintContent(
                 )
                 Text(
                     text = if (session.practiceMode) {
-                        "சிறிய பயிற்சிப் போட்டி • 10 வினா • 5 நிமிடம் • பங்கேற்புப் பரிசு: +1 புள்ளி"
+                        "சரி: +1 • தவறு: -0.25 • தவிர்த்தல்: 0 • தேர்ச்சி (6/$totalCount) = +2 புள்ளி"
                     } else {
                         "சரி: +1 • தவறு: -0.25 • தவிர்த்தல்: 0 • தேர்ச்சி: 12 / $totalCount"
                     },
@@ -724,6 +835,7 @@ private fun ActiveQuizSprintContent(
     if (showQuestionPalette) {
         AlertDialog(
             onDismissRequest = { showQuestionPalette = false },
+            properties = SecureExamDialogProperties,
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -788,6 +900,7 @@ private fun ActiveQuizSprintContent(
     if (showSubmitConfirm) {
         AlertDialog(
             onDismissRequest = { showSubmitConfirm = false },
+            properties = SecureExamDialogProperties,
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("தேர்வைச் சமர்ப்பிக்கவா?") },
             text = {
@@ -824,13 +937,21 @@ private fun ActiveQuizSprintContent(
 @Composable
 private fun QuizResultsAndExplanations(
     session: QuizSessionState,
+    currentUid: String,
+    scheduleState: TournamentScheduleState,
+    dailyLeaderboard: List<TournamentSubmission>,
+    isAdmin: Boolean,
+    onAdminEditLeaderboardEntry: ((TournamentSubmission, Int) -> Unit)?,
     onRetryPracticeReward: () -> Unit,
+    onShowFairPlayInfo: () -> Unit,
     onClose: () -> Unit,
     onOpenLeaderboard: () -> Unit
 ) {
     val summary = session.submittedSummary ?: return
     val tournament = session.tournament ?: return
     val penaltyText = DailyExamRules.formatScore(summary.wrongCount * DailyExamRules.WRONG_PENALTY)
+    val resultTimeLabel = scheduleState.settings.formattedResultTimeIst()
+    val isPointsSettled = summary.pointsAllocated || scheduleState.isResultDeclaredToday
 
     LazyColumn(
         modifier = Modifier
@@ -876,17 +997,23 @@ private fun QuizResultsAndExplanations(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                             )
                         }
-                    } else if (summary.pointsEarned > 0L) {
+                    } else {
                         Surface(
-                            color = MaterialTheme.colorScheme.tertiary,
+                            color = if (summary.passed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.testTag("practice_reward_earned_badge")
+                            modifier = Modifier.testTag(
+                                if (summary.passed) "practice_reward_earned_badge" else "practice_failed_badge"
+                            )
                         ) {
                             Text(
-                                text = "+${summary.pointsEarned} பரிசுப் புள்ளி சேர்க்கப்பட்டது!",
+                                text = if (summary.passed) {
+                                    "தேர்ச்சி (≥ 6/10) • +${summary.pointsEarned} புள்ளி சேர்க்கப்பட்டது!"
+                                } else {
+                                    "தோல்வி (தேர்ச்சி ≥ 6/10) • 0 புள்ளி"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiary,
+                                color = if (summary.passed) MaterialTheme.colorScheme.onTertiary else Color.White,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                             )
                         }
@@ -932,8 +1059,7 @@ private fun QuizResultsAndExplanations(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = if (session.practiceMode) "தவறு: ${summary.wrongCount}"
-                                else "தவறு: ${summary.wrongCount} (-$penaltyText)",
+                                text = "தவறு: ${summary.wrongCount} (-$penaltyText)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -968,32 +1094,67 @@ private fun QuizResultsAndExplanations(
                             )
                         }
                         if (!session.practiceMode) {
+                            val badgeText = when {
+                                !summary.passed -> "0 புள்ளி (தோல்வி)"
+                                isPointsSettled -> {
+                                    val awarded = if (summary.pointsEarned > 0L) summary.pointsEarned else summary.projectedPoints
+                                    "இறுதி இடம் #${summary.rank} • +$awarded புள்ளி ✓"
+                                }
+                                else -> "நேரலை இடம் #${summary.rank} • எதிர்பார்ப்பு +${summary.projectedPoints} புள்ளி"
+                            }
                             Surface(
                                 color = if (summary.passed) Color.White else Color.White.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(50)
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("results_rank_points_badge")
                             ) {
                                 Text(
-                                    text = if (summary.passed) "இடம் #${summary.rank} • +${summary.pointsEarned} புள்ளி"
-                                    else "0 புள்ளி (தோல்வி)",
+                                    text = badgeText,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (summary.passed) ArenaNavyDeep else Color.White,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                        } else if (summary.pointsEarned > 0L) {
+                        } else {
                             Surface(
-                                color = Color.White,
+                                color = if (summary.passed) Color.White else Color.White.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
-                                    text = "பங்கேற்புப் பரிசு: +${summary.pointsEarned} புள்ளி",
+                                    text = if (summary.passed) {
+                                        "தேர்ச்சிப் பரிசு: +${summary.pointsEarned} புள்ளி"
+                                    } else {
+                                        "0 புள்ளி (தேர்ச்சி ≥ 6)"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = ArenaNavyDeep,
+                                    color = if (summary.passed) ArenaNavyDeep else Color.White,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
+                        }
+                    }
+
+                    if (!session.practiceMode) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("results_deferred_points_note")
+                        ) {
+                            Text(
+                                text = if (isPointsSettled) {
+                                    "அதிகாரப்பூர்வ போட்டி முடிவு ($resultTimeLabel) வெளியானது! உங்கள் இறுதித் தரவரிசைப்படி பரிசுப் புள்ளிகள் கணக்கில் சேர்க்கப்பட்டன."
+                                } else {
+                                    "போட்டி முடிந்த பின் இன்று $resultTimeLabel மணிக்கு அதிகாரப்பூர்வ முடிவு வெளியாகி, இறுதித் தரவரிசைப்படி புள்ளிகள் தானாக உங்கள் கணக்கில் சேர்க்கப்படும்."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         }
                     }
 
@@ -1066,12 +1227,37 @@ private fun QuizResultsAndExplanations(
             }
         }
 
+        if (!session.practiceMode) {
+            item {
+                LiveTournamentLeaderboardCard(
+                    currentUid = currentUid,
+                    scheduleState = scheduleState,
+                    submissions = dailyLeaderboard,
+                    maxVisibleRows = 10,
+                    isAdmin = isAdmin,
+                    onAdminEditEntry = onAdminEditLeaderboardEntry,
+                    onViewFullLeaderboard = {
+                        onClose()
+                        onOpenLeaderboard()
+                    },
+                    testTagPrefix = "post_exam_live_leaderboard"
+                )
+            }
+        }
+
         item {
-            Text(
-                text = "விடைகள் மற்றும் விளக்கங்கள் (${tournament.questions.size} வினாக்கள்)",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "விடைகள் மற்றும் விளக்கங்கள் (${tournament.questions.size} வினாக்கள்)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                FairPlayShieldBadge(
+                    compact = false,
+                    onClick = onShowFairPlayInfo,
+                    modifier = Modifier.testTag("review_fair_play_badge")
+                )
+            }
         }
 
         itemsIndexed(tournament.questions) { idx, question ->

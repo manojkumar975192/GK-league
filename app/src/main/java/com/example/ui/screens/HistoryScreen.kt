@@ -450,6 +450,7 @@ private fun DailyAttemptHistoryCard(attempt: QuizAttempt) {
 
 @Composable
 private fun PracticeAttemptHistoryCard(attempt: PracticeAttempt) {
+    val passed = attempt.isPassedEffective
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -491,25 +492,38 @@ private fun PracticeAttemptHistoryCard(attempt: PracticeAttempt) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${attempt.dateKey} • சரி ${attempt.correctCount}/${attempt.totalQuestions} • நேரம் ${LeagueTimeUtils.formatCompactDuration(attempt.durationMillis)}",
+                    text = "${attempt.dateKey} • சரி ${attempt.correctCount} • தவறு ${attempt.wrongCount} • ${LeagueTimeUtils.formatCompactDuration(attempt.durationMillis)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    text = if (passed) "தேர்ச்சி (≥ 6/10)" else "தோல்வி (தேர்ச்சி ≥ 6/10)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (passed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                )
             }
 
-            Surface(
-                color = ArenaNavyDeep,
-                shape = RoundedCornerShape(10.dp)
-            ) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "+${attempt.pointsEarned} புள்ளி",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    text = "${DailyExamRules.formatScore(attempt.score)}/${attempt.totalQuestions}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
                 )
+                Surface(
+                    color = if (attempt.pointsEarned > 0L) ArenaNavyDeep else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (attempt.pointsEarned > 0L) "+${attempt.pointsEarned} புள்ளி" else "0 புள்ளி",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (attempt.pointsEarned > 0L) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
     }

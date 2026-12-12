@@ -25,6 +25,16 @@ data class PointAdjustmentOutcome(
     val appliedDelta: Long
 )
 
+data class LeaderboardEntryEditOutcome(
+    val studentName: String,
+    val rank: Int,
+    val netScore: Double,
+    val pointsEarned: Long,
+    val pointsAllocated: Boolean,
+    val pointsDelta: Long,
+    val newWalletBalance: Long
+)
+
 class AdminRepository(
     private val db: FirebaseFirestore
 ) {
@@ -122,6 +132,25 @@ class AdminRepository(
                     ) ?: TournamentSettings()
                 }
                 .catch { emit(TournamentSettings()) }
+        )
+    }
+
+    fun observeStreakSettings(uid: String): Flow<StreakSettings> = flow {
+        if (uid.isBlank() || auth.currentUser?.uid != uid) {
+            emit(StreakSettings())
+            return@flow
+        }
+        emitAll(
+            db.collection("app_config").document("streak_settings")
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) StreakSettings()
+                    else snap.toObject(
+                        StreakSettings::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )?.normalized() ?: StreakSettings()
+                }
+                .catch { emit(StreakSettings()) }
         )
     }
 
@@ -276,17 +305,53 @@ class AdminRepository(
         displayName: String,
         schoolName: String,
         gradeLevel: String,
+        district: String? = null,
+        institutionType: String? = null,
+        phoneNumber: String? = null,
+        address: String? = null,
         reason: String? = null
     ): Result<Boolean> {
         val cleanUid = targetUid.trim()
         val cleanName = displayName.trim().take(80)
-        val cleanSchool = schoolName.trim().take(120)
+        val cleanType = institutionType?.trim()?.lowercase()?.takeIf {
+            it == InstitutionType.SCHOOL ||
+                it == InstitutionType.COLLEGE ||
+                it == InstitutionType.GOVT_ASPIRANT
+        }
+        val cleanSchool = if (cleanType == InstitutionType.GOVT_ASPIRANT) {
+            InstitutionType.GOVT_EXAM_ASPIRANT_NAME
+        } else {
+            schoolName.trim().take(120)
+        }
+        val cleanDistrict = district?.trim()?.take(60)?.ifBlank { null }?.let { raw ->
+            TamilNaduDistricts.findByName(raw)?.englishName ?: raw
+        }
         val cleanGrade = gradeLevel.trim().take(40).ifBlank { "அனைத்து வயது" }
         val cleanReason = reason?.trim()?.take(240)?.ifBlank { null }
 
         if (cleanUid.isBlank()) return Result.failure(IllegalArgumentException("Invalid student UID."))
         if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Name must be at least 2 characters."))
-        if (cleanSchool.length < 2) return Result.failure(IllegalArgumentException("School name must be at least 2 characters."))
+        if (cleanSchool.length < 2) return Result.failure(IllegalArgumentException("School or institution name must be at least 2 characters."))
+
+        val rawPhone = phoneNumber?.trim().orEmpty()
+        val normalizedPhone = if (rawPhone.isEmpty()) {
+            null
+        } else {
+            if (!StudentContactPolicy.isValidPhoneNumber(rawPhone)) {
+                return Result.failure(IllegalArgumentException("Enter a valid 10-digit Indian mobile number."))
+            }
+            StudentContactPolicy.normalizePhoneNumber(rawPhone)
+        }
+
+        val rawAddress = address?.trim().orEmpty()
+        val normalizedAddress = if (rawAddress.isEmpty()) {
+            null
+        } else {
+            if (!StudentContactPolicy.isValidAddress(rawAddress)) {
+                return Result.failure(IllegalArgumentException("Delivery address must be at least 10 characters."))
+            }
+            StudentContactPolicy.normalizeAddress(rawAddress)
+        }
 
         val path = "students/$cleanUid"
         return try {
@@ -297,6 +362,7 @@ class AdminRepository(
             val logId = newAuditLogId("profile")
             val logRef = db.collection("admin_audit_logs").document(logId)
 
+            val newPhoneHash = normalizedPhone?.let { StudentContactPolicy.computePhoneHash(it) }
             val monthlySynced = db.runTransaction { tx ->
                 // All reads MUST execute before any writes in a Firestore transaction
                 val studentSnap = tx.get(studentRef)
@@ -304,22 +370,75 @@ class AdminRepository(
                     throw IllegalStateException("Student account not found.")
                 }
                 val monthlySnap = tx.get(monthlyRef)
+                val prevPhone = studentSnap.getString("phoneNumber")
+                val prevPhoneHash = studentSnap.getString("phoneHash")
+                    ?: StudentContactPolicy.computePhoneHash(prevPhone)
+                val phoneChanged = prevPhone != normalizedPhone || prevPhoneHash != newPhoneHash
+
+                val newRegRef = newPhoneHash?.let { db.collection("phone_registry").document(it) }
+                val oldRegRef = if (prevPhoneHash != null && prevPhoneHash != newPhoneHash) {
+                    db.collection("phone_registry").document(prevPhoneHash)
+                } else {
+                    null
+                }
+                val newRegSnap = newRegRef?.let { tx.get(it) }
+                val oldRegSnap = oldRegRef?.let { tx.get(it) }
+
+                if (newRegSnap != null && newRegSnap.exists()) {
+                    val ownerUid = newRegSnap.getString("uid")
+                    if (ownerUid != null && ownerUid != cleanUid) {
+                        throw IllegalStateException(
+                            "This mobile number is already linked to another student account. One mobile number cannot be used on multiple accounts."
+                        )
+                    }
+                }
+
+                if (oldRegRef != null && oldRegSnap != null && oldRegSnap.exists() &&
+                    oldRegSnap.getString("uid") == cleanUid
+                ) {
+                    tx.delete(oldRegRef)
+                }
+                if (newRegRef != null && newPhoneHash != null &&
+                    (newRegSnap == null || !newRegSnap.exists())
+                ) {
+                    tx.set(
+                        newRegRef,
+                        mapOf<String, Any>(
+                            "phoneHash" to newPhoneHash,
+                            "uid" to cleanUid,
+                            "verified" to false,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
 
                 val currentPoints = (studentSnap.getLong("rewardPoints") ?: 0L).coerceIn(0L, 1_000_000L)
                 val studentUpdates = hashMapOf<String, Any?>(
                     "displayName" to cleanName,
                     "schoolName" to cleanSchool,
+                    "district" to cleanDistrict,
+                    "institutionType" to cleanType,
                     "gradeLevel" to cleanGrade,
+                    "phoneNumber" to normalizedPhone,
+                    "phoneHash" to newPhoneHash,
+                    "address" to normalizedAddress,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (phoneChanged) {
+                    studentUpdates["phoneVerified"] = false
+                    studentUpdates["phoneVerifiedAt"] = null
+                }
                 tx.update(studentRef, studentUpdates)
 
                 val synced = if (monthlySnap.exists()) {
                     tx.update(
                         monthlyRef,
-                        mapOf(
+                        hashMapOf<String, Any?>(
                             "studentName" to cleanName,
                             "schoolName" to cleanSchool,
+                            "district" to cleanDistrict,
+                            "institutionType" to cleanType,
                             "gradeLevel" to cleanGrade,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -329,6 +448,7 @@ class AdminRepository(
                     false
                 }
 
+                val districtTag = cleanDistrict?.let { " • $it" }.orEmpty()
                 tx.set(
                     logRef,
                     buildAuditLogMap(
@@ -338,7 +458,7 @@ class AdminRepository(
                         adminEmail = adminEmail,
                         targetUid = cleanUid,
                         targetName = cleanName,
-                        summary = "Updated profile: $cleanName ($cleanSchool • $cleanGrade)",
+                        summary = "Updated profile: $cleanName ($cleanSchool$districtTag • $cleanGrade)",
                         reason = cleanReason,
                         pointsDelta = 0L,
                         previousPoints = currentPoints,
@@ -350,6 +470,94 @@ class AdminRepository(
             }.await()
 
             Result.success(monthlySynced)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Edit or reset an individual student's Daily Streak count & best streak atomically with audit log.
+     */
+    suspend fun editStudentStreakAsAdmin(
+        targetUid: String,
+        currentStreak: Long,
+        bestStreak: Long,
+        resetStreak: Boolean = false,
+        reason: String? = null
+    ): Result<Unit> {
+        val cleanUid = targetUid.trim()
+        if (cleanUid.isBlank()) return Result.failure(IllegalArgumentException("Invalid student UID."))
+        val safeCurrent = if (resetStreak) 0L else currentStreak.coerceIn(0L, 3650L)
+        val safeBest = maxOf(safeCurrent, bestStreak.coerceIn(0L, 3650L))
+        val cleanReason = reason?.trim()?.take(240)?.ifBlank { null }
+
+        val path = "students/$cleanUid"
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val studentRef = db.collection("students").document(cleanUid)
+            val logId = newAuditLogId("streak")
+            val logRef = db.collection("admin_audit_logs").document(logId)
+
+            db.runTransaction { tx ->
+                val studentSnap = tx.get(studentRef)
+                if (!studentSnap.exists()) {
+                    throw IllegalStateException("Student account not found.")
+                }
+                val studentName = studentSnap.getString("displayName") ?: "Student"
+                val prevCurrent = (studentSnap.get("currentStreak") as? Number)?.toLong() ?: 0L
+                val prevBest = (studentSnap.get("bestStreak") as? Number)?.toLong() ?: 0L
+                val points = (studentSnap.get("rewardPoints") as? Number)?.toLong()?.coerceIn(0L, 1_000_000L) ?: 0L
+
+                val updates = hashMapOf<String, Any?>(
+                    "currentStreak" to safeCurrent,
+                    "bestStreak" to safeBest,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (resetStreak || safeCurrent == 0L) {
+                    updates["lastStreakDate"] = null
+                    updates["recentStreakDates"] = emptyList<String>()
+                } else {
+                    val todayKey = LeagueTimeUtils.todayDateKey()
+                    updates["lastStreakDate"] = todayKey
+                    val rawRecent = (studentSnap.get("recentStreakDates") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
+                    updates["recentStreakDates"] = (rawRecent + todayKey)
+                        .distinct()
+                        .sorted()
+                        .takeLast(DailyStreakRules.MAX_RECENT_DATES_STORED)
+                }
+
+                tx.update(studentRef, updates)
+                val summary = if (resetStreak) {
+                    "Reset streak to 0 (was $prevCurrent, best $safeBest)"
+                } else {
+                    "Updated streak: $prevCurrent -> $safeCurrent days (best $prevBest -> $safeBest)"
+                }
+                tx.set(
+                    logRef,
+                    buildAuditLogMap(
+                        logId = logId,
+                        actionType = "edit_streak",
+                        adminUid = adminUid,
+                        adminEmail = adminEmail,
+                        targetUid = cleanUid,
+                        targetName = studentName,
+                        summary = summary,
+                        reason = cleanReason,
+                        pointsDelta = 0L,
+                        previousPoints = points,
+                        newPoints = points,
+                        monthlySynced = false
+                    )
+                )
+            }.await()
+
+            Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -410,6 +618,24 @@ class AdminRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                if (appliedDelta != 0L) {
+                    val ledgerId = PointLedgerFactory.newEntryId("adm")
+                    val ledgerRef = studentRef.collection("point_ledger").document(ledgerId)
+                    tx.set(
+                        ledgerRef,
+                        PointLedgerFactory.buildPayload(
+                            entryId = ledgerId,
+                            uid = cleanUid,
+                            dateKey = LeagueTimeUtils.todayDateKey(),
+                            source = PointLedgerSource.ADMIN_ADJUST,
+                            delta = appliedDelta,
+                            balanceBefore = previousPoints,
+                            balanceAfter = newPoints,
+                            referenceId = logId,
+                            note = "Admin ($adminEmail): $cleanReason".take(200)
+                        )
+                    )
+                }
 
                 val newMonthlyScore = if (monthlySnap.exists()) {
                     val prevMonthly = (monthlySnap.getLong("monthlyScore") ?: 0L).coerceIn(0L, 1_000_000L)
@@ -658,19 +884,29 @@ class AdminRepository(
         startHourIst: Int,
         startMinuteIst: Int,
         entryWindowMinutes: Int,
+        resultHourIst: Int = TournamentScheduleEngine.RESULT_HOUR_IST,
+        resultMinuteIst: Int = TournamentScheduleEngine.RESULT_MINUTE_IST,
         totalQuestions: Int,
         timeLimitMinutes: Int,
         passMark: Double,
         paused: Boolean,
-        announcement: String?
+        announcement: String?,
+        announcementTitle: String? = null,
+        announcementPriority: String? = null
     ): Result<Unit> {
         val safeHour = startHourIst.coerceIn(0, 23)
         val safeMinute = startMinuteIst.coerceIn(0, 59)
         val safeWindow = entryWindowMinutes.coerceIn(5, 60)
+        val safeResultHour = resultHourIst.coerceIn(0, 23)
+        val safeResultMinute = resultMinuteIst.coerceIn(0, 59)
         val safeQuestions = totalQuestions.coerceIn(5, 50)
         val safeTime = timeLimitMinutes.coerceIn(5, 30)
         val safePass = passMark.coerceIn(1.0, safeQuestions.toDouble())
-        val cleanAnnouncement = announcement?.trim()?.take(200)?.ifBlank { null }
+        val cleanAnnouncement = announcement?.trim()?.take(240)?.ifBlank { null }
+        val cleanTitle = announcementTitle?.trim()?.take(80)?.ifBlank { null }
+        val cleanPriority = announcementPriority?.trim()?.lowercase()?.takeIf {
+            it in setOf(AnnouncementPriority.INFO, AnnouncementPriority.IMPORTANT, AnnouncementPriority.URGENT)
+        }
 
         val path = "app_config/tournament_settings"
         return try {
@@ -679,6 +915,8 @@ class AdminRepository(
                 "startHourIst" to safeHour,
                 "startMinuteIst" to safeMinute,
                 "entryWindowMinutes" to safeWindow,
+                "resultHourIst" to safeResultHour,
+                "resultMinuteIst" to safeResultMinute,
                 "totalQuestions" to safeQuestions,
                 "timeLimitMinutes" to safeTime,
                 "passMark" to safePass,
@@ -688,12 +926,344 @@ class AdminRepository(
             if (cleanAnnouncement != null) {
                 payload["announcement"] = cleanAnnouncement
             }
+            if (cleanTitle != null) {
+                payload["announcementTitle"] = cleanTitle
+            }
+            if (cleanPriority != null) {
+                payload["announcementPriority"] = cleanPriority
+            }
             db.collection("app_config").document("tournament_settings").set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveAnnouncementAsAdmin(
+        currentSettings: TournamentSettings,
+        title: String?,
+        message: String?,
+        priority: String?
+    ): Result<Unit> {
+        val cleanTitle = title?.trim()?.take(80)?.ifBlank { null }
+        val cleanMessage = message?.trim()?.take(240)?.ifBlank { null }
+        val cleanPriority = AnnouncementPriority.normalize(priority)
+        val path = "app_config/tournament_settings"
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val payload = hashMapOf<String, Any>(
+                "startHourIst" to currentSettings.startHourIst.coerceIn(0, 23),
+                "startMinuteIst" to currentSettings.startMinuteIst.coerceIn(0, 59),
+                "entryWindowMinutes" to currentSettings.entryWindowMinutes.coerceIn(5, 60),
+                "resultHourIst" to currentSettings.resultHourIst.coerceIn(0, 23),
+                "resultMinuteIst" to currentSettings.resultMinuteIst.coerceIn(0, 59),
+                "totalQuestions" to currentSettings.totalQuestions.coerceIn(5, 50),
+                "timeLimitMinutes" to currentSettings.timeLimitMinutes.coerceIn(5, 30),
+                "passMark" to currentSettings.passMark.coerceIn(1.0, currentSettings.totalQuestions.coerceIn(5, 50).toDouble()),
+                "paused" to currentSettings.paused,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanMessage != null) payload["announcement"] = cleanMessage
+            if (cleanTitle != null) payload["announcementTitle"] = cleanTitle
+            if (cleanMessage != null || cleanTitle != null) {
+                payload["announcementPriority"] = cleanPriority
+            }
+            val batch = db.batch()
+            batch.set(db.collection("app_config").document("tournament_settings"), payload)
+            val logId = newAuditLogId("announce")
+            val summary = if (cleanMessage == null && cleanTitle == null) {
+                "Cleared app-wide student announcement banner"
+            } else {
+                "Published [${cleanPriority.uppercase()}] announcement: ${(cleanTitle ?: cleanMessage.orEmpty()).take(120)}"
+            }
+            batch.set(
+                db.collection("admin_audit_logs").document(logId),
+                buildAuditLogMap(
+                    logId = logId,
+                    actionType = "update_announcement",
+                    adminUid = adminUid,
+                    adminEmail = adminEmail,
+                    targetUid = "tournament_settings",
+                    targetName = "App Announcement",
+                    summary = summary,
+                    reason = null,
+                    pointsDelta = 0L,
+                    previousPoints = 0L,
+                    newPoints = 0L,
+                    monthlySynced = false
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveStreakSettingsAsAdmin(settings: StreakSettings): Result<Unit> {
+        val cfg = settings.normalized()
+        val path = "app_config/streak_settings"
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val payload = hashMapOf<String, Any>(
+                "enabled" to cfg.enabled,
+                "day1Bonus" to cfg.day1Bonus,
+                "day2Bonus" to cfg.day2Bonus,
+                "day3Bonus" to cfg.day3Bonus,
+                "day4Bonus" to cfg.day4Bonus,
+                "day5PlusBonus" to cfg.day5PlusBonus,
+                "milestone3Bonus" to cfg.milestone3Bonus,
+                "milestone7Bonus" to cfg.milestone7Bonus,
+                "milestone14Bonus" to cfg.milestone14Bonus,
+                "milestone30Bonus" to cfg.milestone30Bonus,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val batch = db.batch()
+            batch.set(db.collection("app_config").document("streak_settings"), payload)
+            val logId = newAuditLogId("streakcfg")
+            val stateLabel = if (cfg.enabled) "Active" else "Paused"
+            batch.set(
+                db.collection("admin_audit_logs").document(logId),
+                buildAuditLogMap(
+                    logId = logId,
+                    actionType = "update_streak_settings",
+                    adminUid = adminUid,
+                    adminEmail = adminEmail,
+                    targetUid = "streak_settings",
+                    targetName = "Daily Streak Config",
+                    summary = "Streak rules ($stateLabel): D1..5+ = ${cfg.day1Bonus}/${cfg.day2Bonus}/${cfg.day3Bonus}/${cfg.day4Bonus}/${cfg.day5PlusBonus}; M3/7/14/30 = ${cfg.milestone3Bonus}/${cfg.milestone7Bonus}/${cfg.milestone14Bonus}/${cfg.milestone30Bonus}",
+                    reason = null,
+                    pointsDelta = 0L,
+                    previousPoints = 0L,
+                    newPoints = 0L,
+                    monthlySynced = false
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- TAMIL NADU SCHOOLS & COLLEGES DIRECTORY MODERATION ---
+
+    suspend fun saveInstitutionAsAdmin(
+        existing: InstitutionDirectoryEntry?,
+        name: String,
+        type: String,
+        district: String,
+        verified: Boolean,
+        currentDirectory: List<InstitutionDirectoryEntry>
+    ): Result<InstitutionDirectoryEntry> {
+        val cleanName = name.trim().replace(Regex("\\s+"), " ").take(120)
+        val canonicalDistrict = TamilNaduDistricts.findByName(district)?.englishName
+        val cleanType = when (type) {
+            InstitutionType.COLLEGE -> InstitutionType.COLLEGE
+            else -> InstitutionType.SCHOOL
+        }
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Institution name must be at least 2 characters."))
+        }
+        if (canonicalDistrict.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("Select a valid Tamil Nadu district."))
+        }
+
+        val normalizedKey = InstitutionDirectoryUtils.buildNormalizedKey(canonicalDistrict, cleanName)
+        val isEditing = existing != null && existing.effectiveId.isNotBlank()
+        val docId = if (isEditing) {
+            existing!!.effectiveId
+        } else {
+            val duplicate = InstitutionDirectoryUtils.findDuplicate(currentDirectory, canonicalDistrict, cleanName)
+            if (duplicate != null) {
+                return Result.failure(IllegalArgumentException("This institution already exists in $canonicalDistrict."))
+            }
+            InstitutionDirectoryUtils.buildInstitutionId(canonicalDistrict, cleanName)
+        }
+
+        val docRef = db.collection("institutions").document(docId)
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val snap = docRef.get().await()
+            val batch = db.batch()
+            if (snap.exists()) {
+                val createdByUid = snap.getString("createdByUid").orEmpty().ifBlank { adminUid }
+                val existingCreatedAt = snap.getTimestamp("createdAt")
+                val updateMap = hashMapOf<String, Any>(
+                    "institutionId" to docId,
+                    "name" to cleanName,
+                    "type" to cleanType,
+                    "district" to canonicalDistrict,
+                    "normalizedKey" to normalizedKey,
+                    "verified" to verified,
+                    "visibility" to "public_institutions",
+                    "createdByUid" to createdByUid
+                )
+                if (existingCreatedAt != null) {
+                    updateMap["createdAt"] = existingCreatedAt
+                }
+                batch.update(docRef, updateMap)
+            } else {
+                batch.set(
+                    docRef,
+                    mapOf(
+                        "institutionId" to docId,
+                        "name" to cleanName,
+                        "type" to cleanType,
+                        "district" to canonicalDistrict,
+                        "normalizedKey" to normalizedKey,
+                        "verified" to verified,
+                        "visibility" to "public_institutions",
+                        "createdByUid" to adminUid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            val logId = newAuditLogId("inst")
+            val verb = if (isEditing) "Updated" else "Added"
+            val verifiedTag = if (verified) "Verified" else "Unverified"
+            batch.set(
+                db.collection("admin_audit_logs").document(logId),
+                buildAuditLogMap(
+                    logId = logId,
+                    actionType = "save_institution",
+                    adminUid = adminUid,
+                    adminEmail = adminEmail,
+                    targetUid = docId,
+                    targetName = cleanName.take(80),
+                    summary = "$verb $cleanType in $canonicalDistrict ($verifiedTag): $cleanName",
+                    reason = null,
+                    pointsDelta = 0L,
+                    previousPoints = 0L,
+                    newPoints = 0L,
+                    monthlySynced = false
+                )
+            )
+            batch.commit().await()
+
+            Result.success(
+                InstitutionDirectoryEntry(
+                    docId = docId,
+                    institutionId = docId,
+                    name = cleanName,
+                    type = cleanType,
+                    district = canonicalDistrict,
+                    normalizedKey = normalizedKey,
+                    verified = verified,
+                    visibility = "public_institutions",
+                    createdByUid = existing?.createdByUid?.ifBlank { adminUid } ?: adminUid
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setInstitutionVerifiedAsAdmin(
+        entry: InstitutionDirectoryEntry,
+        verified: Boolean
+    ): Result<Unit> {
+        val docId = entry.effectiveId
+        if (docId.isBlank()) return Result.failure(IllegalArgumentException("Invalid institution ID."))
+        val docRef = db.collection("institutions").document(docId)
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val snap = docRef.get().await()
+            val batch = db.batch()
+            if (snap.exists()) {
+                batch.update(docRef, "verified", verified)
+            } else {
+                batch.set(
+                    docRef,
+                    mapOf(
+                        "institutionId" to docId,
+                        "name" to entry.name.trim().take(120),
+                        "type" to if (entry.type == InstitutionType.COLLEGE) InstitutionType.COLLEGE else InstitutionType.SCHOOL,
+                        "district" to entry.district.trim().take(60),
+                        "normalizedKey" to entry.normalizedKey.ifBlank {
+                            InstitutionDirectoryUtils.buildNormalizedKey(entry.district, entry.name)
+                        },
+                        "verified" to verified,
+                        "visibility" to "public_institutions",
+                        "createdByUid" to adminUid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            val logId = newAuditLogId("verinst")
+            val verb = if (verified) "Verified" else "Marked unverified"
+            batch.set(
+                db.collection("admin_audit_logs").document(logId),
+                buildAuditLogMap(
+                    logId = logId,
+                    actionType = "verify_institution",
+                    adminUid = adminUid,
+                    adminEmail = adminEmail,
+                    targetUid = docId,
+                    targetName = entry.name.take(80),
+                    summary = "$verb institution (${entry.district}): ${entry.name}",
+                    reason = null,
+                    pointsDelta = 0L,
+                    previousPoints = 0L,
+                    newPoints = 0L,
+                    monthlySynced = false
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteInstitutionAsAdmin(entry: InstitutionDirectoryEntry): Result<Unit> {
+        val docId = entry.effectiveId
+        if (docId.isBlank()) return Result.failure(IllegalArgumentException("Invalid institution ID."))
+        val docRef = db.collection("institutions").document(docId)
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val batch = db.batch()
+            batch.delete(docRef)
+            val logId = newAuditLogId("delinst")
+            batch.set(
+                db.collection("admin_audit_logs").document(logId),
+                buildAuditLogMap(
+                    logId = logId,
+                    actionType = "delete_institution",
+                    adminUid = adminUid,
+                    adminEmail = adminEmail,
+                    targetUid = docId,
+                    targetName = entry.name.take(80),
+                    summary = "Deleted institution (${entry.district}): ${entry.name}",
+                    reason = null,
+                    pointsDelta = 0L,
+                    previousPoints = 0L,
+                    newPoints = 0L,
+                    monthlySynced = false
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
             Result.failure(e)
         }
     }
@@ -802,6 +1372,231 @@ class AdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically edit a live tournament leaderboard entry as an admin:
+     * updates tournament_submissions/{dateKey}_{uid}, students/{uid}/attempts/{dateKey} (if present),
+     * students/{uid} (rewardPoints & totalScore delta), monthly_rankings/{monthKey}_{uid} (score & duration delta),
+     * and records an immutable admin_audit_logs entry.
+     */
+    suspend fun editTournamentSubmissionAsAdmin(
+        existing: TournamentSubmission,
+        rank: Int,
+        adminRankOverride: Boolean,
+        totalQuestions: Int,
+        correctCount: Int,
+        wrongCount: Int,
+        score: Double,
+        passed: Boolean,
+        durationSeconds: Int,
+        pointsEarned: Long,
+        pointsAllocated: Boolean,
+        maxDurationMillis: Long = DailyExamRules.TIME_LIMIT_MILLIS,
+        reason: String? = null
+    ): Result<LeaderboardEntryEditOutcome> {
+        val targetUid = existing.uid.trim()
+        val dateKey = existing.dateKey.trim()
+        if (targetUid.isBlank() || dateKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("Invalid leaderboard entry identifier."))
+        }
+
+        val safeTotal = totalQuestions.coerceIn(5, 50)
+        val safeCorrect = correctCount.coerceIn(0, safeTotal)
+        val safeWrong = wrongCount.coerceIn(0, safeTotal - safeCorrect)
+        if (correctCount + wrongCount > safeTotal) {
+            return Result.failure(IllegalArgumentException("Correct + Wrong answers cannot exceed Total Questions ($safeTotal)."))
+        }
+        val safeUnanswered = (safeTotal - safeCorrect - safeWrong).coerceAtLeast(0)
+        val safeScore = score.coerceIn(-safeTotal.toDouble(), safeTotal.toDouble())
+        val safeRank = rank.coerceIn(1, 1_000_000)
+        val safeDurationMillis = (durationSeconds.toLong() * 1000L)
+            .coerceIn(1_000L, maxDurationMillis.coerceAtLeast(60_000L))
+        val validPoints = setOf(0L, 5L, 10L, 20L, 50L)
+        val tierPoints = if (!passed) {
+            0L
+        } else if (pointsEarned in validPoints) {
+            pointsEarned
+        } else {
+            DailyExamRules.rewardPointsForRank(safeRank, true)
+        }
+        val effectiveStoredPoints = if (pointsAllocated) tierPoints else 0L
+        val cleanReason = reason?.trim()?.take(240)?.ifBlank { null }
+        val monthKey = existing.monthKey.ifBlank { dateKey.take(7) }
+        val submissionId = existing.docId.ifBlank { "${dateKey}_$targetUid" }
+        val path = "tournament_submissions/$submissionId"
+
+        return try {
+            val (adminUid, adminEmail) = requireAdminIdentity()
+            val submissionRef = db.collection("tournament_submissions").document(submissionId)
+            val attemptRef = db.collection("students").document(targetUid)
+                .collection("attempts").document(dateKey)
+            val studentRef = db.collection("students").document(targetUid)
+            val monthlyRef = db.collection("monthly_rankings").document("${monthKey}_$targetUid")
+            val logId = newAuditLogId("lbedit")
+            val logRef = db.collection("admin_audit_logs").document(logId)
+
+            val outcome = db.runTransaction { tx ->
+                // All reads first
+                val subSnap = tx.get(submissionRef)
+                if (!subSnap.exists()) {
+                    throw IllegalStateException("Tournament leaderboard entry not found.")
+                }
+                val attemptSnap = tx.get(attemptRef)
+                val studentSnap = tx.get(studentRef)
+                val monthlySnap = tx.get(monthlyRef)
+
+                val cleanName = (studentSnap.getString("displayName")
+                    ?: subSnap.getString("studentName")
+                    ?: existing.studentName)
+                    .trim().take(80).ifBlank { "தமிழ் மாணவர்" }
+                val cleanSchool = (studentSnap.getString("schoolName")
+                    ?: subSnap.getString("schoolName")
+                    ?: existing.schoolName)
+                    .trim().take(120).ifBlank { "அரசு பள்ளி" }
+                val cleanGrade = (studentSnap.getString("gradeLevel")
+                    ?: subSnap.getString("gradeLevel")
+                    ?: existing.gradeLevel)
+                    .trim().take(40).ifBlank { "அனைத்து வயது" }
+
+                val prevSubPoints = (subSnap.get("pointsEarned") as? Number)?.toLong() ?: 0L
+                val prevSubAllocated = subSnap.getBoolean("pointsAllocated") ?: (prevSubPoints > 0L)
+                val prevCreditedPoints = if (prevSubAllocated || prevSubPoints > 0L) prevSubPoints else 0L
+                val newCreditedPoints = effectiveStoredPoints
+                val pointsDelta = newCreditedPoints - prevCreditedPoints
+
+                val prevCorrect = (subSnap.get("correctCount") as? Number)?.toLong() ?: existing.correctCount
+                val correctDelta = safeCorrect.toLong() - prevCorrect
+                val prevDuration = (subSnap.get("durationMillis") as? Number)?.toLong() ?: existing.durationMillis
+                val durationDelta = safeDurationMillis - prevDuration
+
+                val previousWallet = if (studentSnap.exists()) {
+                    (studentSnap.get("rewardPoints") as? Number)?.toLong()?.coerceIn(0L, 1_000_000L) ?: 0L
+                } else {
+                    0L
+                }
+                val newWallet = (previousWallet + pointsDelta).coerceIn(0L, 1_000_000L)
+                val appliedWalletDelta = newWallet - previousWallet
+
+                // 1. Update public daily leaderboard entry
+                tx.update(
+                    submissionRef,
+                    mapOf<String, Any>(
+                        "studentName" to cleanName,
+                        "schoolName" to cleanSchool,
+                        "gradeLevel" to cleanGrade,
+                        "score" to safeScore,
+                        "correctCount" to safeCorrect.toLong(),
+                        "wrongCount" to safeWrong.toLong(),
+                        "unansweredCount" to safeUnanswered.toLong(),
+                        "totalQuestions" to safeTotal.toLong(),
+                        "passed" to passed,
+                        "rank" to safeRank.toLong(),
+                        "adminRankOverride" to adminRankOverride,
+                        "durationMillis" to safeDurationMillis,
+                        "pointsEarned" to newCreditedPoints,
+                        "pointsAllocated" to pointsAllocated
+                    )
+                )
+
+                // 2. Update student's private quiz attempt (if present)
+                if (attemptSnap.exists()) {
+                    tx.update(
+                        attemptRef,
+                        mapOf<String, Any>(
+                            "score" to safeScore,
+                            "correctCount" to safeCorrect.toLong(),
+                            "wrongCount" to safeWrong.toLong(),
+                            "unansweredCount" to safeUnanswered.toLong(),
+                            "totalQuestions" to safeTotal.toLong(),
+                            "passed" to passed,
+                            "rank" to safeRank.toLong(),
+                            "adminRankOverride" to adminRankOverride,
+                            "durationMillis" to safeDurationMillis,
+                            "pointsEarned" to newCreditedPoints,
+                            "pointsAllocated" to pointsAllocated
+                        )
+                    )
+                }
+
+                // 3. Sync student's wallet rewardPoints & totalScore
+                if (studentSnap.exists()) {
+                    val prevTotalScore = (studentSnap.get("totalScore") as? Number)?.toLong() ?: 0L
+                    val newTotalScore = (prevTotalScore + correctDelta).coerceIn(0L, 1_000_000L)
+                    tx.update(
+                        studentRef,
+                        mapOf<String, Any>(
+                            "rewardPoints" to newWallet,
+                            "totalScore" to newTotalScore,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                // 4. Sync monthly leaderboard standing
+                val monthlySynced = if (monthlySnap.exists()) {
+                    val prevMonthlyScore = (monthlySnap.get("monthlyScore") as? Number)?.toLong() ?: 0L
+                    val newMonthlyScore = (prevMonthlyScore + pointsDelta).coerceIn(0L, 1_000_000L)
+                    val prevMonthlyDur = (monthlySnap.get("totalDurationMillis") as? Number)?.toLong() ?: 0L
+                    val newMonthlyDur = (prevMonthlyDur + durationDelta).coerceIn(0L, 2_678_400_000L)
+                    tx.update(
+                        monthlyRef,
+                        mapOf<String, Any>(
+                            "studentName" to cleanName,
+                            "schoolName" to cleanSchool,
+                            "gradeLevel" to cleanGrade,
+                            "monthlyScore" to newMonthlyScore,
+                            "totalDurationMillis" to newMonthlyDur,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    true
+                } else {
+                    false
+                }
+
+                // 5. Append immutable admin audit log
+                val summaryText = "Edited live leaderboard ($dateKey): Rank #$safeRank" +
+                    (if (adminRankOverride) " [Pinned]" else "") +
+                    " • Score ${DailyExamRules.formatScore(safeScore)}/$safeTotal" +
+                    " (✓$safeCorrect ✗$safeWrong ⏭$safeUnanswered • ${durationSeconds}s)" +
+                    " • Points: ${if (pointsAllocated) "+$newCreditedPoints Allocated" else "Pending Result Time"}"
+                tx.set(
+                    logRef,
+                    buildAuditLogMap(
+                        logId = logId,
+                        actionType = "edit_leaderboard_entry",
+                        adminUid = adminUid,
+                        adminEmail = adminEmail,
+                        targetUid = targetUid,
+                        targetName = cleanName,
+                        summary = summaryText,
+                        reason = cleanReason,
+                        pointsDelta = appliedWalletDelta,
+                        previousPoints = previousWallet,
+                        newPoints = newWallet,
+                        monthlySynced = monthlySynced
+                    )
+                )
+
+                LeaderboardEntryEditOutcome(
+                    studentName = cleanName,
+                    rank = safeRank,
+                    netScore = safeScore,
+                    pointsEarned = newCreditedPoints,
+                    pointsAllocated = pointsAllocated,
+                    pointsDelta = appliedWalletDelta,
+                    newWalletBalance = newWallet
+                )
+            }.await()
+
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

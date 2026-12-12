@@ -57,7 +57,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.isValidEmailAddress
+import com.example.security.EmailDomainPolicy
+import com.example.security.EmailValidationResult
 import com.example.ui.theme.OnVerifiedEmeraldContainer
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VerifiedEmeraldContainer
@@ -186,31 +187,89 @@ fun EmailPasswordAuthCard(
                 )
             }
 
-            // Email input
-            OutlinedTextField(
-                value = email,
-                onValueChange = { if (it.length <= 254) onEmailChange(it) },
-                label = { Text(stringResource(R.string.auth_email_label)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Email,
-                        contentDescription = null
-                    )
-                },
-                singleLine = true,
-                enabled = !anyBusy,
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next
-                ),
-                keyboardActions = KeyboardActions(
-                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("auth_email_input")
-            )
+            // Email input with strict @gmail.com / @outlook.com live guidance
+            val trimmedInputEmail = email.trim()
+            val showInlineEmailError = trimmedInputEmail.contains("@") &&
+                trimmedInputEmail.substringAfter("@").isNotEmpty() &&
+                !EmailDomainPolicy.isAllowed(trimmedInputEmail)
+            val inlineEmailErrorText = if (showInlineEmailError) {
+                EmailDomainPolicy.errorMessageOrNull(trimmedInputEmail)
+            } else {
+                null
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { if (it.length <= 254) onEmailChange(it) },
+                    label = { Text(stringResource(R.string.auth_email_label)) },
+                    placeholder = { Text("student@gmail.com / student@outlook.com") },
+                    isError = showInlineEmailError,
+                    supportingText = {
+                        if (inlineEmailErrorText != null) {
+                            Text(
+                                text = inlineEmailErrorText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(
+                                text = "அனுமதிக்கப்படும் மின்னஞ்சல்கள்: @gmail.com, @outlook.com மட்டும் (Temp Mail தடைசெய்யப்பட்டது)",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Email,
+                            contentDescription = null
+                        )
+                    },
+                    singleLine = true,
+                    enabled = !anyBusy,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_email_input")
+                )
+
+                // Quick-fill helper chips for @gmail.com and @outlook.com
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("@gmail.com", "@outlook.com").forEach { suffix ->
+                        Surface(
+                            onClick = {
+                                if (!anyBusy) {
+                                    val local = email.trim().substringBefore("@").filter { !it.isWhitespace() }
+                                    if (local.isNotEmpty()) {
+                                        onEmailChange("$local$suffix")
+                                    }
+                                }
+                            },
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("auth_email_domain_chip_${suffix.removePrefix("@")}")
+                        ) {
+                            Text(
+                                text = suffix,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             // Password input
             OutlinedTextField(
@@ -664,12 +723,14 @@ fun ForgotPasswordDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val trimmed = resetEmail.trim()
-                    if (!isValidEmailAddress(trimmed)) {
-                        localError = "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."
-                    } else {
-                        localError = null
-                        onSendResetLink(trimmed)
+                    when (val check = EmailDomainPolicy.validate(resetEmail)) {
+                        is EmailValidationResult.Invalid -> {
+                            localError = check.message
+                        }
+                        is EmailValidationResult.Valid -> {
+                            localError = null
+                            onSendResetLink(check.normalizedEmail)
+                        }
                     }
                 },
                 enabled = !isSending,

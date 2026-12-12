@@ -20,8 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -29,9 +31,12 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,9 +80,13 @@ import com.example.viewmodel.UiState
 
 private enum class AuditFilter(val label: String) {
     ALL("All • அனைத்தும்"),
-    MANAGED("Managed & Lobby"),
+    SECURITY("Security"),
+    STREAK("Streaks"),
+    DIRECTORY("Directory"),
+    CONFIG("Announcements & Exams"),
     POINTS("Points"),
     PROFILE("Profile"),
+    MANAGED("Managed & Lobby"),
     BAN("Ban / Unban"),
     ADMINS("Admins")
 }
@@ -93,6 +102,19 @@ fun AdminAuditTab(
         allLogs.filter { log ->
             when (filter) {
                 AuditFilter.ALL -> true
+                AuditFilter.SECURITY -> log.actionType in setOf("review_security_alert", "dismiss_security_alert")
+                AuditFilter.STREAK -> log.actionType in setOf("edit_streak", "update_streak_settings")
+                AuditFilter.DIRECTORY -> log.actionType in setOf(
+                    "save_institution",
+                    "verify_institution",
+                    "delete_institution"
+                )
+                AuditFilter.CONFIG -> log.actionType in setOf(
+                    "update_announcement",
+                    "save_paid_tournament",
+                    "cancel_paid_tournament",
+                    "edit_leaderboard_entry"
+                )
                 AuditFilter.MANAGED -> log.actionType in setOf(
                     "create_duplicate_user",
                     "bulk_create_duplicates",
@@ -241,6 +263,17 @@ private fun AdminAuditLogCard(log: AdminAuditLog) {
         "delete_duplicate_user" -> Triple("DELETE DUP", Icons.Filled.Delete, ErrorCrimson)
         "enroll_duplicate_lobby" -> Triple("LOBBY ENROLL", Icons.Filled.Groups, VerifiedEmerald)
         "submit_duplicate_score" -> Triple("TOURNAMENT SCORE", Icons.Filled.EmojiEvents, PodiumGold)
+        "edit_leaderboard_entry" -> Triple("LEADERBOARD EDIT", Icons.Filled.EmojiEvents, ArenaNavyDeep)
+        "save_paid_tournament" -> Triple("PAID EXAM", Icons.Filled.EmojiEvents, ArenaNavyDeep)
+        "cancel_paid_tournament" -> Triple("CANCEL EXAM", Icons.Filled.Block, ErrorCrimson)
+        "edit_streak" -> Triple("STREAK EDIT", Icons.Filled.LocalFireDepartment, PodiumGold)
+        "update_streak_settings" -> Triple("STREAK RULES", Icons.Filled.LocalFireDepartment, ArenaNavyDeep)
+        "update_announcement" -> Triple("ANNOUNCEMENT", Icons.Filled.Campaign, ArenaNavyDeep)
+        "save_institution" -> Triple("TN DIRECTORY", Icons.Filled.AccountBalance, ArenaNavyDeep)
+        "verify_institution" -> Triple("VERIFY INST", Icons.Filled.Verified, VerifiedEmerald)
+        "delete_institution" -> Triple("DELETE INST", Icons.Filled.Delete, ErrorCrimson)
+        "review_security_alert" -> Triple("SECURITY REVIEW", Icons.Filled.Security, VerifiedEmerald)
+        "dismiss_security_alert" -> Triple("SECURITY DISMISS", Icons.Filled.Security, ArenaNavyDeep)
         else -> Triple("ADMIN ROLE", Icons.Filled.AdminPanelSettings, ArenaNavyDeep)
     }
 

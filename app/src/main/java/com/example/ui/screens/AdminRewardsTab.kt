@@ -83,8 +83,10 @@ fun AdminRewardsTab(
     catalogState: UiState<List<RewardCatalogRecord>>,
     claimsState: UiState<List<RewardClaim>>,
     students: List<StudentProfile>,
+    openSecurityAlertCountByUid: Map<String, Int> = emptyMap(),
     busy: Boolean,
     onRetry: () -> Unit,
+    onInspectLedger: ((uid: String, studentName: String) -> Unit)? = null,
     onSaveReward: (
         existing: RewardCatalogRecord?,
         title: String,
@@ -106,8 +108,8 @@ fun AdminRewardsTab(
     var confirmDeleteReward by remember { mutableStateOf<RewardCatalogRecord?>(null) }
     var claimsFilter by rememberSaveable { mutableStateOf(ClaimsFilter.ALL) }
 
-    val studentNameByUid = remember(students) {
-        students.associate { it.uid to it.displayName }
+    val studentByUid = remember(students) {
+        students.associateBy { it.uid }
     }
     val catalogItems = (catalogState as? UiState.Success)?.data.orEmpty()
     val allClaims = (claimsState as? UiState.Success)?.data.orEmpty()
@@ -283,10 +285,21 @@ fun AdminRewardsTab(
                     }
                 } else {
                     items(filteredClaims, key = { "${it.uid}_${it.docId.ifBlank { it.claimCode }}" }) { claim ->
+                        val studentProfile = studentByUid[claim.uid]
+                        val resolvedName = studentProfile?.displayName ?: claim.uid.take(12)
                         AdminRewardClaimCard(
                             claim = claim,
-                            studentName = studentNameByUid[claim.uid] ?: claim.uid.take(12),
+                            studentName = resolvedName,
+                            phoneNumber = claim.phoneNumber?.takeIf { it.isNotBlank() }
+                                ?: studentProfile?.phoneNumber,
+                            phoneVerified = studentProfile?.hasVerifiedPhoneNumber == true,
+                            deliveryAddress = claim.deliveryAddress?.takeIf { it.isNotBlank() }
+                                ?: studentProfile?.address,
+                            openSecurityAlertCount = openSecurityAlertCountByUid[claim.uid] ?: 0,
                             busy = busy,
+                            onInspectLedger = onInspectLedger?.let { cb ->
+                                { cb(claim.uid, resolvedName) }
+                            },
                             onToggleIssued = {
                                 val nextStatus = if (claim.status == "issued") "confirmed" else "issued"
                                 onUpdateClaimStatus(claim.uid, claim.docId, nextStatus)
@@ -433,7 +446,12 @@ private fun AdminRewardCatalogCard(
 private fun AdminRewardClaimCard(
     claim: RewardClaim,
     studentName: String,
+    phoneNumber: String?,
+    phoneVerified: Boolean = false,
+    deliveryAddress: String?,
+    openSecurityAlertCount: Int = 0,
     busy: Boolean,
+    onInspectLedger: (() -> Unit)? = null,
     onToggleIssued: () -> Unit
 ) {
     val isIssued = claim.status == "issued"
@@ -443,8 +461,12 @@ private fun AdminRewardClaimCard(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
-            width = 1.dp,
-            color = if (isCash && !isIssued) VerifiedEmerald.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+            width = if (openSecurityAlertCount > 0) 1.5.dp else 1.dp,
+            color = when {
+                openSecurityAlertCount > 0 -> ErrorCrimson.copy(alpha = 0.7f)
+                isCash && !isIssued -> VerifiedEmerald.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -489,6 +511,12 @@ private fun AdminRewardClaimCard(
                         color = if (isIssued) VerifiedEmerald else PodiumGold
                     )
                 }
+                if (openSecurityAlertCount > 0) {
+                    AdminStatusPill(
+                        text = "⚠ $openSecurityAlertCount OPEN SECURITY ALERT",
+                        color = ErrorCrimson
+                    )
+                }
                 val valueSummary = if (claim.pointsCost > 0L) {
                     "${claim.pointsCost} pts (${PrizeValuePolicy.formatRupees(rupeeAmount)})"
                 } else {
@@ -513,6 +541,41 @@ private fun AdminRewardClaimCard(
                         )
                     }
                 }
+                if (!phoneNumber.isNullOrBlank() || !deliveryAddress.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Phone: ${phoneNumber?.ifBlank { "—" } ?: "—"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!phoneNumber.isNullOrBlank()) {
+                                    AdminStatusPill(
+                                        text = if (phoneVerified) "OTP Verified ✓" else "Unverified",
+                                        color = if (phoneVerified) VerifiedEmerald else PodiumGold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Address: ${deliveryAddress?.ifBlank { "—" } ?: "—"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "Code: ${claim.claimCode} • ${claim.monthKey}",
                     style = MaterialTheme.typography.labelSmall,
@@ -520,33 +583,51 @@ private fun AdminRewardClaimCard(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            if (isIssued) {
-                OutlinedButton(
-                    onClick = onToggleIssued,
-                    enabled = !busy,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = VerifiedEmerald, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isCash) "Paid" else "Issued", style = MaterialTheme.typography.labelSmall)
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isIssued) {
+                    OutlinedButton(
+                        onClick = onToggleIssued,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = VerifiedEmerald, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isCash) "Paid" else "Issued", style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleIssued,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VerifiedEmerald,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isCash) "Mark Paid" else "Mark Issued",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
-            } else {
-                Button(
-                    onClick = onToggleIssued,
-                    enabled = !busy,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = VerifiedEmerald,
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (isCash) "Mark Paid" else "Mark Issued",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (onInspectLedger != null) {
+                    OutlinedButton(
+                        onClick = onInspectLedger,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("claim_inspect_ledger_${claim.docId.ifBlank { claim.claimCode }}")
+                    ) {
+                        Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Ledger", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

@@ -27,9 +27,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,12 +77,23 @@ import com.example.data.RewardCatalogItem
 import com.example.data.RewardCategory
 import com.example.data.RewardClaim
 import com.example.data.StudentProfile
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.VerifiedUser
+import com.example.security.DeviceIntegrityReport
+import com.example.ui.components.DeviceIntegrityLockBanner
+import com.example.ui.components.PhoneOtpVerificationDialog
 import com.example.ui.theme.ArenaNavyDeep
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.PastelGradients
 import com.example.ui.theme.VerifiedEmerald
+import com.example.viewmodel.PhoneOtpUiState
 import com.example.viewmodel.RewardFeedback
 import com.example.viewmodel.UiState
+
+private sealed interface PendingOtpClaimAction {
+    data object CashPayout : PendingOtpClaimAction
+    data class CatalogItem(val item: RewardCatalogItem) : PendingOtpClaimAction
+}
 
 @Composable
 fun RewardsScreen(
@@ -88,15 +103,26 @@ fun RewardsScreen(
     claimingRewardId: String?,
     rewardFeedback: RewardFeedback?,
     catalogItems: List<RewardCatalogItem> = RewardCatalog.items,
+    deviceIntegrityReport: DeviceIntegrityReport = DeviceIntegrityReport(),
+    phoneOtpState: PhoneOtpUiState = PhoneOtpUiState.Idle,
+    onSendPhoneOtp: (String) -> Unit = {},
+    onResendPhoneOtp: () -> Unit = {},
+    onVerifyPhoneOtp: (String) -> Unit = {},
+    onResetPhoneOtp: () -> Unit = {},
     onClaimReward: (RewardCatalogItem) -> Unit,
     onClaimCashPayout: (pointsToRedeem: Long, upiId: String, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
     onOpenReferAndEarn: () -> Unit = {},
+    onOpenEditProfile: () -> Unit = {},
     onDismissFeedback: () -> Unit
 ) {
+    val isIntegrityLocked = deviceIntegrityReport.shouldLockSensitiveFeatures
     var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
     var pendingConfirmItem by remember { mutableStateOf<RewardCatalogItem?>(null) }
     var showCashPayoutDialog by remember { mutableStateOf(false) }
     var showClaimsDialog by remember { mutableStateOf(false) }
+    var showMissingContactRedirectDialog by remember { mutableStateOf(false) }
+    var showPhoneOtpDialog by remember { mutableStateOf(false) }
+    var pendingActionAfterOtp by remember { mutableStateOf<PendingOtpClaimAction?>(null) }
     var previewCertificateClaim by remember { mutableStateOf<RewardClaim?>(null) }
 
     val myMonthlyRank = monthlyLeaderboard.indexOfFirst { it.uid == student.uid }
@@ -248,6 +274,15 @@ fun RewardsScreen(
                 }
             }
 
+            if (isIntegrityLocked) {
+                item {
+                    DeviceIntegrityLockBanner(
+                        report = deviceIntegrityReport,
+                        featureLabel = "பரிசு & UPI பணப் பரிசு"
+                    )
+                }
+            }
+
             // அறிவிப்புப் பட்டை
             item {
                 AnimatedVisibility(visible = rewardFeedback != null) {
@@ -284,13 +319,138 @@ fun RewardsScreen(
                 }
             }
 
+            // கைபேசி எண் (SMS OTP) & முகவரி கட்டாய அறிவிப்பு அட்டை (Mandatory Contact & OTP Readiness Banner)
+            if (!student.hasVerifiedClaimContact) {
+                item {
+                    val needsOtpOnly = student.hasValidAddress && !student.hasVerifiedPhoneNumber
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rewards_contact_required_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (needsOtpOnly) Icons.Filled.Sms else Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (needsOtpOnly) {
+                                            "கைபேசி எண் SMS OTP சரிபார்ப்பு நிலுவையில் உள்ளது"
+                                        } else {
+                                            "பரிசுகள் பெற SMS OTP எண் & முகவரி கட்டாயம்"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Text(
+                                        text = if (needsOtpOnly) {
+                                            "UPI பணப் பரிசு மற்றும் பரிசுகளைப் பெற உங்கள் கைபேசி எண்ணை ஒருமுறை SMS OTP மூலம் சரிபார்க்கவும். ஒரு எண் ஒரு கணக்கிற்கு மட்டுமே."
+                                        } else {
+                                            "SMS OTP-verified mobile number (one per account) & delivery address are mandatory to claim cash payouts or prizes."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                            if (!student.hasVerifiedPhoneNumber) {
+                                Button(
+                                    onClick = {
+                                        pendingActionAfterOtp = null
+                                        onResetPhoneOtp()
+                                        showPhoneOtpDialog = true
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VerifiedEmerald,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("rewards_verify_phone_otp_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Sms,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "SMS OTP மூலம் கைபேசி சரிபார் (Verify Mobile)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (!student.hasValidAddress) {
+                                Button(
+                                    onClick = onOpenEditProfile,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ArenaNavyDeep,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("rewards_complete_contact_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "கைபேசி எண் & முகவரி சேர் (Edit Profile)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // பணப் பரிசு (Cash / UPI) அட்டை — குறைந்தபட்சம் 1,000 புள்ளிகள் = ₹50
             item {
                 CashPayoutBannerCard(
                     currentPoints = student.rewardPoints,
                     isClaimingCash = claimingRewardId == "cash_payout",
-                    claimingBusy = claimingRewardId != null,
-                    onOpenCashDialog = { showCashPayoutDialog = true }
+                    claimingBusy = claimingRewardId != null || isIntegrityLocked,
+                    onOpenCashDialog = {
+                        if (isIntegrityLocked) return@CashPayoutBannerCard
+                        when {
+                            !student.hasValidAddress -> showMissingContactRedirectDialog = true
+                            !student.hasVerifiedPhoneNumber -> {
+                                pendingActionAfterOtp = PendingOtpClaimAction.CashPayout
+                                onResetPhoneOtp()
+                                showPhoneOtpDialog = true
+                            }
+                            else -> showCashPayoutDialog = true
+                        }
+                    }
                 )
             }
 
@@ -537,8 +697,20 @@ fun RewardsScreen(
                         }
 
                         Button(
-                            onClick = { pendingConfirmItem = item },
-                            enabled = canAfford && claimingRewardId == null,
+                            onClick = {
+                                if (isIntegrityLocked) return@Button
+                                when {
+                                    !student.hasValidAddress -> showMissingContactRedirectDialog = true
+                                    !isFreeTopRankCert && !student.hasVerifiedPhoneNumber -> {
+                                        pendingActionAfterOtp = PendingOtpClaimAction.CatalogItem(item)
+                                        onResetPhoneOtp()
+                                        showPhoneOtpDialog = true
+                                    }
+                                    !student.hasCompleteGiftClaimContact -> showMissingContactRedirectDialog = true
+                                    else -> pendingConfirmItem = item
+                                }
+                            },
+                            enabled = canAfford && claimingRewardId == null && !isIntegrityLocked,
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ArenaNavyDeep,
@@ -572,6 +744,132 @@ fun RewardsScreen(
         }
     }
 
+    // கைபேசி எண் அல்லது முகவரி இல்லாதபோது சுயவிவரத் திருத்தப் பக்கத்திற்கு அனுப்பும் சாளரம்
+    if (showMissingContactRedirectDialog) {
+        AlertDialog(
+            onDismissRequest = { showMissingContactRedirectDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(30.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "கைபேசி எண் & முகவரி அவசியம்",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "பரிசுகள் மற்றும் ரொக்கப் பரிசுகளை (Gifts & Cash Rewards) பெற உங்கள் 10 இலக்க கைபேசி எண்ணும் முழு முகவரியும் கட்டாயம் தேவை.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Phone,
+                                    contentDescription = null,
+                                    tint = if (student.hasValidPhoneNumber) VerifiedEmerald else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (student.hasValidPhoneNumber) {
+                                        "கைபேசி எண்: ${student.phoneNumber} ✓"
+                                    } else {
+                                        "கைபேசி எண் சேர்க்கப்படவில்லை (Mandatory)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = if (student.hasVerifiedPhoneNumber) VerifiedEmerald else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (student.hasVerifiedPhoneNumber) {
+                                        "SMS OTP சரிபார்க்கப்பட்டது ✓"
+                                    } else {
+                                        "கைபேசி SMS OTP சரிபார்ப்பு நிலுவையில் (Mandatory)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Home,
+                                    contentDescription = null,
+                                    tint = if (student.hasValidAddress) VerifiedEmerald else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (student.hasValidAddress) {
+                                        "முகவரி சேர்க்கப்பட்டுள்ளது ✓"
+                                    } else {
+                                        "முழு முகவரி சேர்க்கப்படவில்லை (Mandatory)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "முதலில் சுயவிவரத் திருத்தப் பக்கத்தில் முகவரியைச் சேமித்து, கைபேசி எண்ணை SMS OTP மூலம் சரிபார்க்கவும்.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showMissingContactRedirectDialog = false
+                        onOpenEditProfile()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ArenaNavyDeep,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("redirect_to_edit_profile_button")
+                ) {
+                    Text("சுயவிவரத்தைத் திருத்து (Edit Profile)")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMissingContactRedirectDialog = false }) {
+                    Text("பிறகு")
+                }
+            }
+        )
+    }
+
     // பரிசு பெறுவதை உறுதிப்படுத்தும் சாளரம்
     pendingConfirmItem?.let { item ->
         val rupeeValue = PrizeValuePolicy.formatRupeeWorth(item.pointsCost)
@@ -580,13 +878,52 @@ fun RewardsScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("பரிசு பெறுவதை உறுதிசெய்க") },
             text = {
-                Text(
-                    text = if (item.pointsCost == 0L) {
-                        "உங்களின் \"${item.title}\" சான்றிதழைப் பெறவா?"
-                    } else {
-                        "\"${item.title}\" பரிசிற்காக ${item.pointsCost} லீக் புள்ளிகள் ($rupeeValue மதிப்பு) பயன்படுத்தவா? தனித்துவமான பரிசுக் குறியீடு 'எனது பரிசுகள்' பகுதியில் சேமிக்கப்படும்."
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (item.pointsCost == 0L) {
+                            "உங்களின் \"${item.title}\" சான்றிதழைப் பெறவா?"
+                        } else {
+                            "\"${item.title}\" பரிசிற்காக ${item.pointsCost} லீக் புள்ளிகள் ($rupeeValue மதிப்பு) பயன்படுத்தவா? தனித்துவமான பரிசுக் குறியீடு 'எனது பரிசுகள்' பகுதியில் சேமிக்கப்படும்."
+                        }
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "பரிசு விநியோகத் தொடர்பு விவரம்:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "கைபேசி: +91 ${student.phoneNumber.orEmpty()}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (student.hasVerifiedPhoneNumber) {
+                                    Text(
+                                        text = "OTP சரிபார்க்கப்பட்டது ✓",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = VerifiedEmerald
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "முகவரி: ${student.address.orEmpty()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
-                )
+                }
             },
             confirmButton = {
                 Button(
@@ -607,6 +944,35 @@ fun RewardsScreen(
                 TextButton(onClick = { pendingConfirmItem = null }) {
                     Text("ரத்து")
                 }
+            }
+        )
+    }
+
+    // கைபேசி எண் SMS OTP சரிபார்ப்பு சாளரம்
+    if (showPhoneOtpDialog) {
+        PhoneOtpVerificationDialog(
+            initialPhone = student.phoneNumber.orEmpty(),
+            isChangingVerifiedPhone = student.hasVerifiedPhoneNumber,
+            otpState = phoneOtpState,
+            onSendOtp = onSendPhoneOtp,
+            onResendOtp = onResendPhoneOtp,
+            onVerifyOtp = onVerifyPhoneOtp,
+            onResetToPhoneStep = onResetPhoneOtp,
+            onVerifiedSuccess = {
+                showPhoneOtpDialog = false
+                onResetPhoneOtp()
+                val nextAction = pendingActionAfterOtp
+                pendingActionAfterOtp = null
+                when (nextAction) {
+                    PendingOtpClaimAction.CashPayout -> showCashPayoutDialog = true
+                    is PendingOtpClaimAction.CatalogItem -> pendingConfirmItem = nextAction.item
+                    null -> Unit
+                }
+            },
+            onDismiss = {
+                showPhoneOtpDialog = false
+                pendingActionAfterOtp = null
+                onResetPhoneOtp()
             }
         )
     }
@@ -681,6 +1047,13 @@ fun RewardsScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    if (!claim.phoneNumber.isNullOrBlank() || !claim.deliveryAddress.isNullOrBlank()) {
+                                        Text(
+                                            text = "தொடர்பு: ${claim.phoneNumber.orEmpty()} • ${claim.deliveryAddress.orEmpty()}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     if (isCert) {
                                         TextButton(
                                             onClick = {
@@ -727,7 +1100,7 @@ fun RewardsScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_winner_medal_bw),
-                        contentDescription = "GK League தமிழ் வெற்றியாளர் முத்திரை",
+                        contentDescription = "Vinaval தமிழ் வெற்றியாளர் முத்திரை",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(84.dp)

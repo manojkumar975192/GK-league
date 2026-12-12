@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Enforce HTTPS-only traffic and trust only verified system Certificate Authorities.
+         Blocks cleartext HTTP and user-installed MITM proxy certificates (Burp, Charles, mitmproxy). -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

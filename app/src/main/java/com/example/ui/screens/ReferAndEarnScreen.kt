@@ -295,7 +295,7 @@ fun ReferAndEarnScreen(
                                 OutlinedButton(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText("GK League Referral Code", myCode))
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("Vinaval Referral Code", myCode))
                                         copiedNoticeVisible = true
                                     },
                                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
@@ -327,7 +327,7 @@ fun ReferAndEarnScreen(
                                         )
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "GK League பரிந்துரை அழைப்பு ($myCode)")
+                                            putExtra(Intent.EXTRA_SUBJECT, "Vinaval பரிந்துரை அழைப்பு ($myCode)")
                                             putExtra(Intent.EXTRA_TEXT, shareText)
                                         }
                                         context.startActivity(
@@ -825,7 +825,7 @@ private fun ReferralFriendRowCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = record.referredName.ifBlank { "GK League மாணவர்" },
+                    text = record.referredName.ifBlank { "Vinaval மாணவர்" },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,

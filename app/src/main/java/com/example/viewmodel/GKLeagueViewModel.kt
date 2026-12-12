@@ -1,6 +1,8 @@
 package com.example.viewmodel
 
+import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,11 +12,19 @@ import com.example.data.AdminRepository
 import com.example.data.DailyExamRules
 import com.example.data.DailyTournament
 import com.example.data.GKLeagueRepository
+import com.example.data.InstitutionDirectoryEntry
+import com.example.data.InstitutionDirectoryRepository
 import com.example.data.LeagueTimeUtils
 import com.example.data.MonthlyRanking
+import com.example.data.PaidQuizAttempt
+import com.example.data.PaidTournamentConfig
+import com.example.data.PaidTournamentRegistration
+import com.example.data.PaidTournamentRepository
+import com.example.data.PaidTournamentSubmission
 import com.example.data.PendingReferralStore
 import com.example.data.PracticeAttempt
 import com.example.data.PracticeTournamentRules
+import com.example.data.QuestionBankSummary
 import com.example.data.QuizAttempt
 import com.example.data.PrizeValuePolicy
 import com.example.data.ReferralPolicy
@@ -22,6 +32,13 @@ import com.example.data.ReferralRecord
 import com.example.data.RewardCatalog
 import com.example.data.RewardCatalogItem
 import com.example.data.RewardClaim
+import com.example.data.SecurityAlertRepository
+import com.example.data.SecurityAlertSeverity
+import com.example.data.SecurityAlertType
+import com.example.data.StreakBonusClaimResult
+import com.example.data.StreakCheckIn
+import com.example.data.StreakSourceType
+import com.example.data.StudentContactPolicy
 import com.example.data.StudentProfile
 import com.example.data.SupportMessage
 import com.example.data.TamilNaduTextbookData
@@ -31,9 +48,15 @@ import com.example.data.TournamentScheduleState
 import com.example.data.TournamentSettings
 import com.example.data.TournamentSubmission
 import com.example.data.TournamentSubmitSummary
+import com.example.security.DeviceIntegrityGuard
+import com.example.security.DeviceIntegrityReport
+import com.example.security.PhoneOtpFailureException
+import com.example.security.PhoneOtpVerificationManager
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -64,6 +87,25 @@ sealed interface ProfileSaveUiState {
     data class Error(val message: String) : ProfileSaveUiState
 }
 
+sealed interface PhoneOtpUiState {
+    data object Idle : PhoneOtpUiState
+    data class CheckingAvailability(val phoneNumber: String) : PhoneOtpUiState
+    data class SendingOtp(val phoneNumber: String) : PhoneOtpUiState
+    data class CodeSent(
+        val phoneNumber: String,
+        val verificationId: String,
+        val resendCooldownSec: Int
+    ) : PhoneOtpUiState
+    data class Verifying(val phoneNumber: String) : PhoneOtpUiState
+    data class Verified(val phoneNumber: String) : PhoneOtpUiState
+    data class Error(
+        val message: String,
+        val phoneNumber: String? = null,
+        val verificationId: String? = null,
+        val technicalDetail: String? = null
+    ) : PhoneOtpUiState
+}
+
 sealed interface CoachUiState {
     data object Idle : CoachUiState
     data object Loading : CoachUiState
@@ -85,7 +127,9 @@ data class PendingPracticeCredit(
 
 data class QuizSessionState(
     val active: Boolean = false,
+    val reviewOnly: Boolean = false,
     val practiceMode: Boolean = false,
+    val paidTournamentConfig: PaidTournamentConfig? = null,
     val loading: Boolean = false,
     val errorMessage: String? = null,
     val tournament: DailyTournament? = null,
@@ -111,8 +155,22 @@ class GKLeagueViewModel(
     private val appContext: Context,
     private val repository: GKLeagueRepository,
     private val adminRepository: AdminRepository,
+    private val paidTournamentRepository: PaidTournamentRepository = PaidTournamentRepository(appContext),
+    private val institutionDirectoryRepository: InstitutionDirectoryRepository = InstitutionDirectoryRepository(appContext),
+    private val securityAlertRepository: SecurityAlertRepository = SecurityAlertRepository(appContext),
     private val draftStore: ActiveTournamentDraftStore
 ) : ViewModel() {
+
+    private val _deviceIntegrityReport = MutableStateFlow(DeviceIntegrityReport())
+    val deviceIntegrityReport: StateFlow<DeviceIntegrityReport> = _deviceIntegrityReport.asStateFlow()
+
+    val institutionDirectory: StateFlow<List<InstitutionDirectoryEntry>> = institutionDirectoryRepository
+        .observeInstitutions()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
 
     val tournamentSettings: StateFlow<TournamentSettings> = adminRepository
         .observeTournamentSettings(currentUid)
@@ -120,6 +178,14 @@ class GKLeagueViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = TournamentSettings()
+        )
+
+    val streakSettings: StateFlow<com.example.data.StreakSettings> = adminRepository
+        .observeStreakSettings(currentUid)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = com.example.data.StreakSettings()
         )
 
     val liveRewardCatalog: StateFlow<List<RewardCatalogItem>> = adminRepository
@@ -201,6 +267,9 @@ class GKLeagueViewModel(
 
     private val _lobbyError = MutableStateFlow<String?>(null)
     val lobbyError: StateFlow<String?> = _lobbyError.asStateFlow()
+
+    private val _questionBankSummary = MutableStateFlow(QuestionBankSummary())
+    val questionBankSummary: StateFlow<QuestionBankSummary> = _questionBankSummary.asStateFlow()
 
     val studentProfileState: StateFlow<UiState<StudentProfile?>> = repository
         .observeStudentProfile(currentUid)
@@ -307,6 +376,12 @@ class GKLeagueViewModel(
         .catch { error -> emit(unwrapFirestoreFlowError(error, "பயிற்சிப் போட்டி வரலாற்றை ஏற்ற முடியவில்லை")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+    val streakCheckInsState: StateFlow<UiState<List<StreakCheckIn>>> = repository
+        .observeRecentStreakCheckIns(currentUid)
+        .map<List<StreakCheckIn>, UiState<List<StreakCheckIn>>> { UiState.Success(it) }
+        .catch { error -> emit(unwrapFirestoreFlowError(error, "தொடர் போனஸ் வரலாற்றை ஏற்ற முடியவில்லை")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
     val supportMessagesState: StateFlow<UiState<List<SupportMessage>>> = repository
         .observeSupportMessages(currentUid)
         .map<List<SupportMessage>, UiState<List<SupportMessage>>> { UiState.Success(it) }
@@ -325,6 +400,63 @@ class GKLeagueViewModel(
         .catch { error -> emit(unwrapFirestoreFlowError(error, "பரிந்துரை நிலையை ஏற்ற முடியவில்லை")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+    private val _paidTournamentsRetryNonce = MutableStateFlow(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val paidTournamentsState: StateFlow<UiState<List<PaidTournamentConfig>>> = _paidTournamentsRetryNonce
+        .flatMapLatest {
+            paidTournamentRepository
+                .observePaidTournaments(currentUid)
+                .map<List<PaidTournamentConfig>, UiState<List<PaidTournamentConfig>>> { UiState.Success(it) }
+                .onStart { emit(UiState.Loading) }
+                .catch { error -> emit(unwrapFirestoreFlowError(error, "சிறப்புப் புள்ளிகள் போட்டிகளை ஏற்ற முடியவில்லை")) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val paidRegistrationsState: StateFlow<UiState<List<PaidTournamentRegistration>>> = _paidTournamentsRetryNonce
+        .flatMapLatest {
+            paidTournamentRepository
+                .observeAllPaidRegistrations(currentUid)
+                .map<List<PaidTournamentRegistration>, UiState<List<PaidTournamentRegistration>>> { UiState.Success(it) }
+                .onStart { emit(UiState.Loading) }
+                .catch { error -> emit(unwrapFirestoreFlowError(error, "போட்டி பதிவு விவரங்களை ஏற்ற முடியவில்லை")) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val myPaidAttemptsState: StateFlow<UiState<List<PaidQuizAttempt>>> = paidTournamentRepository
+        .observeMyPaidAttempts(currentUid)
+        .map<List<PaidQuizAttempt>, UiState<List<PaidQuizAttempt>>> { UiState.Success(it) }
+        .catch { error -> emit(unwrapFirestoreFlowError(error, "சிறப்புப் போட்டி வரலாற்றை ஏற்ற முடியவில்லை")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    private val _selectedPaidLeaderboardTournamentId = MutableStateFlow<String?>(null)
+    val selectedPaidLeaderboardTournamentId: StateFlow<String?> = _selectedPaidLeaderboardTournamentId.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedPaidTournamentLeaderboardState: StateFlow<UiState<List<PaidTournamentSubmission>>> = combine(
+        _selectedPaidLeaderboardTournamentId,
+        _paidTournamentsRetryNonce
+    ) { tournamentId, _ -> tournamentId }
+        .flatMapLatest { tournamentId ->
+            if (tournamentId.isNullOrBlank()) {
+                flow { emit(UiState.Success(emptyList())) }
+            } else {
+                paidTournamentRepository
+                    .observePaidTournamentLeaderboard(tournamentId, currentUid)
+                    .map<List<PaidTournamentSubmission>, UiState<List<PaidTournamentSubmission>>> { UiState.Success(it) }
+                    .onStart { emit(UiState.Loading) }
+                    .catch { error -> emit(unwrapFirestoreFlowError(error, "போட்டி தரவரிசையை ஏற்ற முடியவில்லை")) }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(emptyList()))
+
+    private val _registeringPaidTournamentId = MutableStateFlow<String?>(null)
+    val registeringPaidTournamentId: StateFlow<String?> = _registeringPaidTournamentId.asStateFlow()
+
+    private val _paidTournamentFeedback = MutableStateFlow<RewardFeedback?>(null)
+    val paidTournamentFeedback: StateFlow<RewardFeedback?> = _paidTournamentFeedback.asStateFlow()
+
     private val _referralActionBusy = MutableStateFlow(false)
     val referralActionBusy: StateFlow<Boolean> = _referralActionBusy.asStateFlow()
 
@@ -340,6 +472,14 @@ class GKLeagueViewModel(
     private val _profileSaveState = MutableStateFlow<ProfileSaveUiState>(ProfileSaveUiState.Idle)
     val profileSaveState: StateFlow<ProfileSaveUiState> = _profileSaveState.asStateFlow()
 
+    private val _phoneOtpState = MutableStateFlow<PhoneOtpUiState>(PhoneOtpUiState.Idle)
+    val phoneOtpState: StateFlow<PhoneOtpUiState> = _phoneOtpState.asStateFlow()
+
+    private var activeOtpPhone: String? = null
+    private var activeOtpVerificationId: String? = null
+    private var activeOtpResendToken: PhoneAuthProvider.ForceResendingToken? = null
+    private var otpResendTimerJob: Job? = null
+
     private val _quizSession = MutableStateFlow(QuizSessionState())
     val quizSession: StateFlow<QuizSessionState> = _quizSession.asStateFlow()
 
@@ -351,6 +491,12 @@ class GKLeagueViewModel(
 
     private val _claimingRewardId = MutableStateFlow<String?>(null)
     val claimingRewardId: StateFlow<String?> = _claimingRewardId.asStateFlow()
+
+    private val _claimingStreakBonus = MutableStateFlow(false)
+    val claimingStreakBonus: StateFlow<Boolean> = _claimingStreakBonus.asStateFlow()
+
+    private val _streakFeedback = MutableStateFlow<RewardFeedback?>(null)
+    val streakFeedback: StateFlow<RewardFeedback?> = _streakFeedback.asStateFlow()
 
     private val _starterProfileError = MutableStateFlow<String?>(null)
     val starterProfileError: StateFlow<String?> = _starterProfileError.asStateFlow()
@@ -366,16 +512,75 @@ class GKLeagueViewModel(
 
     private var starterProfileRequested = false
     private var questionBankSeedTriggered = false
+    private var institutionDirectorySeedTriggered = false
     private var abandonedRecoveryAttempted = false
     private var referralStartupSynced = false
     private val inFlightReferralCredits = mutableSetOf<String>()
+    private val inFlightResultSettlements = mutableSetOf<String>()
+    private val settledResultDatesThisSession = mutableSetOf<String>()
+    private val inFlightPaidSettlements = mutableSetOf<String>()
+    private val settledPaidTournamentsThisSession = mutableSetOf<String>()
+    private val inFlightPaidRefunds = mutableSetOf<String>()
+    private val seededPaidTournamentDates = mutableSetOf<String>()
     private var lastPracticeStandard: Int? = null
     private var lastPracticeSubject: String? = null
 
+    private var integrityRiskReported = false
     private var timerJob: Job? = null
     private var sprintStartMarkMillis: Long = 0L
+    private var sprintStartMonotonicMillis: Long = 0L
 
     init {
+        viewModelScope.launch(Dispatchers.Default) {
+            _deviceIntegrityReport.value = DeviceIntegrityGuard.evaluate(appContext)
+        }
+        // Seed the two default daily paid tournaments (Morning 8:00 AM IST & Afternoon 3:00 PM IST)
+        viewModelScope.launch {
+            activeDateKeyFlow.collect { dateKey ->
+                if (dateKey.isNotBlank() && seededPaidTournamentDates.add(dateKey)) {
+                    paidTournamentRepository.ensureDefaultDailyPaidTournaments(dateKey).onFailure {
+                        seededPaidTournamentDates.remove(dateKey)
+                    }
+                }
+            }
+        }
+
+        // Automatically settle paid tournament prize points at result time & auto-refund cancelled registrations
+        viewModelScope.launch {
+            combine(
+                clockTickerFlow.map { it / 15_000L }.distinctUntilChanged(),
+                paidTournamentsState,
+                paidRegistrationsState,
+                myPaidAttemptsState
+            ) { _, tournamentsState, regsState, attemptsState ->
+                Triple(
+                    (tournamentsState as? UiState.Success)?.data.orEmpty(),
+                    (regsState as? UiState.Success)?.data.orEmpty().filter { it.uid == currentUid },
+                    (attemptsState as? UiState.Success)?.data.orEmpty()
+                )
+            }.collect { (tournaments, myRegs, myAttempts) ->
+                val byId = tournaments.associateBy { it.effectiveId }
+                // 1. Safety-net auto-refund if a tournament was cancelled
+                for (reg in myRegs) {
+                    val tConfig = byId[reg.tournamentId]
+                    if (tConfig != null && tConfig.isCancelled && !reg.refunded && reg.entryFeePaid > 0L) {
+                        triggerCancelledPaidTournamentRefund(tConfig)
+                    }
+                }
+                // 2. Result-time prize settlement for completed paid attempts
+                for (attempt in myAttempts) {
+                    val tConfig = byId[attempt.tournamentId] ?: continue
+                    val isUnallocated = !attempt.pointsAllocated && attempt.pointsEarned == 0L
+                    if (isUnallocated &&
+                        !tConfig.isCancelled &&
+                        tConfig.effectiveId !in settledPaidTournamentsThisSession &&
+                        tConfig.evaluate().isResultDeclared
+                    ) {
+                        triggerPaidTournamentResultSettlement(tConfig)
+                    }
+                }
+            }
+        }
         // Automatically settle any qualified friend referrals (+100 pts each) when observed live
         viewModelScope.launch {
             myReferralsState.collect { state ->
@@ -398,6 +603,107 @@ class GKLeagueViewModel(
                         }
                     }
                 }
+            }
+        }
+
+        // Automatically allocate tournament reward points once Result Time (9:30 PM IST default / Admin custom) arrives
+        viewModelScope.launch {
+            combine(
+                scheduleState.map {
+                    Triple(it.todayDateKey, it.isResultDeclaredToday, it.settings)
+                }.distinctUntilChanged(),
+                dailyAttemptsHistoryState
+            ) { (todayKey, isDeclaredToday, settings), attemptsState ->
+                val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
+                attempts.filter { attempt ->
+                    val isUnallocated = !attempt.pointsAllocated && attempt.pointsEarned == 0L
+                    val readyForResult = attempt.dateKey < todayKey ||
+                        (attempt.dateKey == todayKey && isDeclaredToday)
+                    isUnallocated &&
+                        readyForResult &&
+                        attempt.dateKey.isNotBlank() &&
+                        attempt.dateKey !in settledResultDatesThisSession &&
+                        TournamentScheduleEngine.isResultDeclaredForDate(
+                            dateKey = attempt.dateKey,
+                            settings = settings
+                        )
+                }
+            }.collect { readyAttempts ->
+                for (attempt in readyAttempts) {
+                    triggerResultSettlementForDate(attempt.dateKey)
+                }
+            }
+        }
+
+        // Keep any open post-exam summary screen in sync with live leaderboard rank & result-time settlement
+        viewModelScope.launch {
+            combine(
+                dailyLeaderboardState,
+                todayAttemptState,
+                scheduleState.map { it.isResultDeclaredToday }.distinctUntilChanged()
+            ) { lbState, attemptState, isResultDeclared ->
+                Triple(
+                    (lbState as? UiState.Success)?.data.orEmpty(),
+                    (attemptState as? UiState.Success)?.data,
+                    isResultDeclared
+                )
+            }.collect { (dailyList, attempt, isResultDeclared) ->
+                val currentSession = _quizSession.value
+                val summary = currentSession.submittedSummary
+                if (!currentSession.active || currentSession.practiceMode || summary == null) return@collect
+
+                val liveRank = dailyList.indexOfFirst { it.uid == currentUid }
+                    .takeIf { it >= 0 }
+                    ?.plus(1)
+                    ?: attempt?.rank?.toInt()
+                    ?: summary.rank
+                val projectedPts = DailyExamRules.rewardPointsForRank(liveRank, summary.passed)
+                val allocated = (attempt?.pointsAllocated == true) ||
+                    (attempt != null && attempt.pointsEarned > 0L) ||
+                    isResultDeclared
+                val finalEarned = when {
+                    attempt != null && (attempt.pointsAllocated || attempt.pointsEarned > 0L) -> attempt.pointsEarned
+                    isResultDeclared -> projectedPts
+                    else -> 0L
+                }
+
+                if (summary.rank != liveRank ||
+                    summary.projectedPoints != projectedPts ||
+                    summary.pointsAllocated != allocated ||
+                    summary.pointsEarned != finalEarned
+                ) {
+                    _quizSession.value = currentSession.copy(
+                        submittedSummary = summary.copy(
+                            rank = liveRank,
+                            pointsEarned = finalEarned,
+                            projectedPoints = projectedPts,
+                            pointsAllocated = allocated
+                        )
+                    )
+                }
+            }
+        }
+        prewarmFirebaseQuestionBank()
+        prewarmInstitutionDirectory()
+    }
+
+    private fun triggerResultSettlementForDate(dateKey: String) {
+        if (dateKey.isBlank() || dateKey in settledResultDatesThisSession) return
+        if (!inFlightResultSettlements.add(dateKey)) return
+        viewModelScope.launch {
+            try {
+                val res = repository.settleTournamentResultForDate(dateKey)
+                res.onSuccess { outcome ->
+                    settledResultDatesThisSession.add(dateKey)
+                    if (outcome != null && outcome.pointsAllocated > 0L) {
+                        val worth = PrizeValuePolicy.formatRupeeWorth(outcome.pointsAllocated)
+                        _rewardFeedback.value = RewardFeedback(
+                            message = "🏆 போட்டி முடிவு வெளியானது ($dateKey)! தரம் #${outcome.finalRank} • +${outcome.pointsAllocated} புள்ளிகள் ($worth) உங்கள் கணக்கில் சேர்க்கப்பட்டது!"
+                        )
+                    }
+                }
+            } finally {
+                inFlightResultSettlements.remove(dateKey)
             }
         }
     }
@@ -464,6 +770,7 @@ class GKLeagueViewModel(
             val result = repository.ensureStarterStudentProfile(displayNameHint, emailHint)
             result.onSuccess {
                 prewarmFirebaseQuestionBank()
+                prewarmInstitutionDirectory()
             }.onFailure { err ->
                 starterProfileRequested = false
                 _starterProfileError.value = err.message ?: "மாணவர் கணக்கைத் தயாரிக்க முடியவில்லை."
@@ -475,9 +782,50 @@ class GKLeagueViewModel(
         if (questionBankSeedTriggered) return
         questionBankSeedTriggered = true
         viewModelScope.launch {
-            repository.ensureAndFetchQuestionBank().onFailure {
-                questionBankSeedTriggered = false
+            repository.ensureAndFetchQuestionBank().fold(
+                onSuccess = { bank ->
+                    val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        QuestionBankSummary.fromQuestions(bank)
+                    }
+                    _questionBankSummary.value = summary
+                },
+                onFailure = {
+                    questionBankSeedTriggered = false
+                }
+            )
+        }
+    }
+
+    fun prewarmInstitutionDirectory() {
+        if (institutionDirectorySeedTriggered) return
+        institutionDirectorySeedTriggered = true
+        viewModelScope.launch {
+            institutionDirectoryRepository.seedDirectoryToFirestoreIfNeeded().onFailure {
+                institutionDirectorySeedTriggered = false
             }
+        }
+    }
+
+    fun addUnlistedInstitution(
+        name: String,
+        type: String,
+        district: String,
+        onSuccess: (InstitutionDirectoryEntry) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = institutionDirectoryRepository.addUnlistedInstitution(
+                name = name,
+                type = type,
+                district = district,
+                currentDirectory = institutionDirectory.value
+            )
+            result.fold(
+                onSuccess = { entry -> onSuccess(entry) },
+                onFailure = { err ->
+                    onError(err.message ?: "பள்ளி/கல்லூரியைச் சேர்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.")
+                }
+            )
         }
     }
 
@@ -487,6 +835,11 @@ class GKLeagueViewModel(
         displayName: String,
         schoolName: String,
         gradeLevel: String,
+        district: String? = null,
+        institutionType: String? = null,
+        phoneNumber: String? = null,
+        address: String? = null,
+        profilePictureUrl: String? = null,
         onSaved: () -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -494,7 +847,12 @@ class GKLeagueViewModel(
             val result = repository.updateStudentProfile(
                 displayName = displayName,
                 schoolName = schoolName,
-                gradeLevel = gradeLevel
+                gradeLevel = gradeLevel,
+                district = district,
+                institutionType = institutionType,
+                phoneNumber = phoneNumber,
+                address = address,
+                profilePictureUrl = profilePictureUrl
             )
             result.fold(
                 onSuccess = {
@@ -512,6 +870,186 @@ class GKLeagueViewModel(
 
     fun resetProfileSaveState() {
         _profileSaveState.value = ProfileSaveUiState.Idle
+    }
+
+    // --- FIREBASE SMS OTP MOBILE VERIFICATION (ONE PHONE PER ACCOUNT) ---
+
+    fun resetPhoneOtpState() {
+        otpResendTimerJob?.cancel()
+        otpResendTimerJob = null
+        activeOtpPhone = null
+        activeOtpVerificationId = null
+        activeOtpResendToken = null
+        _phoneOtpState.value = PhoneOtpUiState.Idle
+    }
+
+    fun startPhoneOtpVerification(
+        activity: Activity,
+        rawPhone: String,
+        isResend: Boolean = false
+    ) {
+        val normalized = StudentContactPolicy.normalizePhoneNumber(rawPhone)
+        if (normalized == null || !StudentContactPolicy.isValidPhoneNumber(normalized)) {
+            _phoneOtpState.value = PhoneOtpUiState.Error(
+                message = "சரியான 10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடவும் (6–9 இல் தொடங்க வேண்டும்).",
+                phoneNumber = rawPhone
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _phoneOtpState.value = PhoneOtpUiState.CheckingAvailability(normalized)
+            val availability = repository.checkPhoneNumberAvailability(normalized)
+            val isAvailable = availability.getOrElse { err ->
+                _phoneOtpState.value = PhoneOtpUiState.Error(
+                    message = err.message ?: "கைபேசி எண்ணைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+                    phoneNumber = normalized
+                )
+                return@launch
+            }
+            if (!isAvailable) {
+                _phoneOtpState.value = PhoneOtpUiState.Error(
+                    message = "இந்த கைபேசி எண் ஏற்கனவே வேறொரு மாணவர் கணக்கில் பயன்படுத்தப்படுகிறது. ஒரு கைபேசி எண்ணை ஒரு கணக்கில் மட்டுமே இணைக்க முடியும்.",
+                    phoneNumber = normalized
+                )
+                return@launch
+            }
+
+            activeOtpPhone = normalized
+            _phoneOtpState.value = PhoneOtpUiState.SendingOtp(normalized)
+            PhoneOtpVerificationManager.startSmsOtpVerification(
+                activity = activity,
+                rawPhoneNumber = normalized,
+                forceResendingToken = if (isResend) activeOtpResendToken else null,
+                onCodeSent = { verificationId, token ->
+                    activeOtpVerificationId = verificationId
+                    activeOtpResendToken = token
+                    startOtpResendCountdown(normalized, verificationId)
+                },
+                onAutoVerified = { credential, verifiedPhone ->
+                    viewModelScope.launch {
+                        _phoneOtpState.value = PhoneOtpUiState.Verifying(verifiedPhone)
+                        val linkRes = PhoneOtpVerificationManager.linkCredentialToCurrentUser(
+                            credential = credential,
+                            expectedTenDigitPhone = verifiedPhone
+                        )
+                        linkRes.fold(
+                            onSuccess = { confirmedPhone ->
+                                commitVerifiedPhoneToFirestore(confirmedPhone)
+                            },
+                            onFailure = { err ->
+                                val detail = (err as? PhoneOtpFailureException)?.detail
+                                    ?: PhoneOtpVerificationManager.mapPhoneAuthErrorDetail(
+                                        (err as? Exception) ?: Exception(err.message ?: "OTP error")
+                                    )
+                                _phoneOtpState.value = PhoneOtpUiState.Error(
+                                    message = detail.userMessage,
+                                    phoneNumber = verifiedPhone,
+                                    verificationId = activeOtpVerificationId,
+                                    technicalDetail = detail.technicalDetail
+                                )
+                            }
+                        )
+                    }
+                },
+                onError = { detail ->
+                    _phoneOtpState.value = PhoneOtpUiState.Error(
+                        message = detail.userMessage,
+                        phoneNumber = normalized,
+                        verificationId = activeOtpVerificationId,
+                        technicalDetail = detail.technicalDetail
+                    )
+                }
+            )
+        }
+    }
+
+    fun resendPhoneOtp(activity: Activity) {
+        val targetPhone = activeOtpPhone ?: return
+        startPhoneOtpVerification(activity = activity, rawPhone = targetPhone, isResend = true)
+    }
+
+    fun submitPhoneOtpCode(smsCode: String) {
+        val phone = activeOtpPhone
+        val verificationId = activeOtpVerificationId
+        if (phone.isNullOrBlank() || verificationId.isNullOrBlank()) {
+            _phoneOtpState.value = PhoneOtpUiState.Error(
+                message = "முதலில் உங்கள் கைபேசி எண்ணுக்கு OTP அனுப்பவும்."
+            )
+            return
+        }
+        val cleanCode = smsCode.trim().filter { it.isDigit() }
+        if (cleanCode.length != 6) {
+            _phoneOtpState.value = PhoneOtpUiState.Error(
+                message = "SMS இல் வந்த 6 இலக்க OTP குறியீட்டை உள்ளிடவும்.",
+                phoneNumber = phone,
+                verificationId = verificationId
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _phoneOtpState.value = PhoneOtpUiState.Verifying(phone)
+            val linkRes = PhoneOtpVerificationManager.verifySmsCodeAndLinkToCurrentUser(
+                verificationId = verificationId,
+                smsCode = cleanCode,
+                expectedTenDigitPhone = phone
+            )
+            linkRes.fold(
+                onSuccess = { confirmedPhone ->
+                    commitVerifiedPhoneToFirestore(confirmedPhone)
+                },
+                onFailure = { err ->
+                    val detail = (err as? PhoneOtpFailureException)?.detail
+                        ?: PhoneOtpVerificationManager.mapPhoneAuthErrorDetail(
+                            (err as? Exception) ?: Exception(err.message ?: "OTP error")
+                        )
+                    _phoneOtpState.value = PhoneOtpUiState.Error(
+                        message = detail.userMessage,
+                        phoneNumber = phone,
+                        verificationId = verificationId,
+                        technicalDetail = detail.technicalDetail
+                    )
+                }
+            )
+        }
+    }
+
+    private suspend fun commitVerifiedPhoneToFirestore(confirmedPhone: String) {
+        val commitRes = repository.commitVerifiedPhoneNumber(confirmedPhone)
+        commitRes.fold(
+            onSuccess = { savedPhone ->
+                otpResendTimerJob?.cancel()
+                otpResendTimerJob = null
+                _phoneOtpState.value = PhoneOtpUiState.Verified(savedPhone)
+            },
+            onFailure = { err ->
+                _phoneOtpState.value = PhoneOtpUiState.Error(
+                    message = err.message ?: "கைபேசி எண் சரிபார்ப்பைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+                    phoneNumber = confirmedPhone,
+                    verificationId = activeOtpVerificationId,
+                    technicalDetail = (err as? FirebaseFirestoreException)?.let {
+                        "FIRESTORE_${it.code.name}: ${it.message.orEmpty()}"
+                    }
+                )
+            }
+        )
+    }
+
+    private fun startOtpResendCountdown(phone: String, verificationId: String) {
+        otpResendTimerJob?.cancel()
+        otpResendTimerJob = viewModelScope.launch {
+            for (sec in 60 downTo 0) {
+                val cur = _phoneOtpState.value
+                if (cur is PhoneOtpUiState.Verifying || cur is PhoneOtpUiState.Verified) break
+                _phoneOtpState.value = PhoneOtpUiState.CodeSent(
+                    phoneNumber = phone,
+                    verificationId = verificationId,
+                    resendCooldownSec = sec
+                )
+                if (sec > 0) delay(1000L)
+            }
+        }
     }
 
     // --- OFFICIAL 8:00–8:15 PM IST DAILY EXAM & AD-GATED 5-MINUTE PRACTICE TOURNAMENTS ---
@@ -544,6 +1082,7 @@ class GKLeagueViewModel(
         viewModelScope.launch {
             _quizSession.value = QuizSessionState(
                 active = true,
+                reviewOnly = reviewOnly,
                 practiceMode = false,
                 loading = true,
                 timeLimitMillis = DailyExamRules.TIME_LIMIT_MILLIS,
@@ -569,6 +1108,7 @@ class GKLeagueViewModel(
                 if (existingAttempt == null || reviewTournament == null || reviewTournament.questions.isEmpty()) {
                     _quizSession.value = QuizSessionState(
                         active = true,
+                        reviewOnly = true,
                         practiceMode = false,
                         loading = false,
                         errorMessage = "இன்றைய தேர்வு விடைத்தாள் விவரங்கள் கிடைக்கவில்லை."
@@ -587,9 +1127,19 @@ class GKLeagueViewModel(
                     ?.takeIf { it >= 0 }
                     ?.plus(1)
                     ?: existingAttempt.rank.toInt()
+                val passedFlag = existingAttempt.passed || DailyExamRules.isPassed(existingAttempt.score)
+                val projectedPts = DailyExamRules.rewardPointsForRank(liveRank, passedFlag)
+                val isDeclaredNow = scheduleState.value.isResultDeclaredToday
+                val isAllocated = existingAttempt.pointsAllocated || existingAttempt.pointsEarned > 0L || isDeclaredNow
+                val effectiveEarned = when {
+                    existingAttempt.pointsAllocated || existingAttempt.pointsEarned > 0L -> existingAttempt.pointsEarned
+                    isDeclaredNow -> projectedPts
+                    else -> 0L
+                }
 
                 _quizSession.value = QuizSessionState(
                     active = true,
+                    reviewOnly = true,
                     practiceMode = false,
                     loading = false,
                     tournament = reviewTournament,
@@ -602,10 +1152,12 @@ class GKLeagueViewModel(
                         wrongCount = existingAttempt.wrongCount.toInt(),
                         unansweredCount = existingAttempt.unansweredCount.toInt(),
                         totalQuestions = existingAttempt.totalQuestions.toInt(),
-                        passed = existingAttempt.passed || DailyExamRules.isPassed(existingAttempt.score),
+                        passed = passedFlag,
                         rank = liveRank,
                         durationMillis = existingAttempt.durationMillis,
-                        pointsEarned = existingAttempt.pointsEarned,
+                        pointsEarned = effectiveEarned,
+                        projectedPoints = projectedPts,
+                        pointsAllocated = isAllocated,
                         streakAfter = (studentProfileState.value as? UiState.Success)?.data?.currentStreak ?: 1L
                     )
                 )
@@ -749,19 +1301,20 @@ class GKLeagueViewModel(
     ) {
         timerJob?.cancel()
         sprintStartMarkMillis = startMarkMillis
+        sprintStartMonotonicMillis = SystemClock.elapsedRealtime()
         timerJob = viewModelScope.launch {
             var lastDraftHeartbeatMillis = startMarkMillis
             while (isActive) {
-                val now = System.currentTimeMillis()
-                val elapsed = (now - sprintStartMarkMillis).coerceAtLeast(0L)
+                val nowWall = System.currentTimeMillis()
+                val elapsed = (SystemClock.elapsedRealtime() - sprintStartMonotonicMillis).coerceAtLeast(0L)
                 val remaining = (timeLimitMillis - elapsed).coerceAtLeast(0L)
                 _quizSession.value = _quizSession.value.copy(
                     elapsedMillis = elapsed.coerceAtMost(timeLimitMillis),
                     remainingMillis = remaining
                 )
-                if (isOfficialCountdown && now - lastDraftHeartbeatMillis >= 5_000L) {
-                    persistActiveOfficialDraft(now)
-                    lastDraftHeartbeatMillis = now
+                if (isOfficialCountdown && nowWall - lastDraftHeartbeatMillis >= 5_000L) {
+                    persistActiveOfficialDraft(nowWall)
+                    lastDraftHeartbeatMillis = nowWall
                 }
                 if (remaining == 0L) {
                     submitCurrentQuiz(timedOut = true)
@@ -835,13 +1388,74 @@ class GKLeagueViewModel(
         submitCurrentQuiz(timedOut = false, endedEarlyByQuit = true)
     }
 
+    /**
+     * Called when the live exam anti-cheat monitor reaches the 3rd app-switch strike.
+     * Logs a security alert for Admin review and immediately auto-submits the active exam.
+     */
+    fun autoSubmitQuizForAppSwitchViolation(warningsCount: Int) {
+        val current = _quizSession.value
+        if (current.practiceMode || current.tournament == null || current.submittedSummary != null || current.submitting) {
+            return
+        }
+        val student = (studentProfileState.value as? UiState.Success)?.data
+        val examLabel = current.paidTournamentConfig?.title ?: "Daily 8 PM Exam (${current.tournament.dateKey})"
+        if (student != null) {
+            viewModelScope.launch {
+                securityAlertRepository.logStudentSecurityAlert(
+                    uid = currentUid,
+                    studentName = student.displayName.ifBlank { "Student" },
+                    schoolName = student.schoolName,
+                    district = student.district,
+                    alertType = SecurityAlertType.EXAM_TAB_SWITCH_AUTOSUBMIT,
+                    severity = SecurityAlertSeverity.MEDIUM,
+                    summary = "Auto-submitted exam after $warningsCount app-switch strikes ($examLabel)",
+                    details = "Student left the live exam screen $warningsCount times during $examLabel.",
+                    dailyPointsSnapshot = if (student.dailyPointsDate == todayDateKey) student.dailyPointsEarned else 0L,
+                    totalPointsSnapshot = student.rewardPoints,
+                    dateKey = todayDateKey
+                )
+            }
+        }
+        submitCurrentQuiz(timedOut = false, endedEarlyByQuit = true)
+    }
+
+    /**
+     * Reports a compromised device (rooted, debugger, hooking tool, or tampered APK) once per day
+     * so Admins can review the account while Paid Exams & Cash/Reward redemptions stay locked.
+     */
+    fun reportDeviceIntegrityIfCompromised(student: StudentProfile) {
+        val report = _deviceIntegrityReport.value
+        if (!report.shouldLockSensitiveFeatures || integrityRiskReported) return
+        integrityRiskReported = true
+        viewModelScope.launch {
+            securityAlertRepository.logStudentSecurityAlert(
+                uid = currentUid,
+                studentName = student.displayName.ifBlank { "Student" },
+                schoolName = student.schoolName,
+                district = student.district,
+                alertType = SecurityAlertType.DEVICE_INTEGRITY_RISK,
+                severity = SecurityAlertSeverity.HIGH,
+                summary = "Compromised device blocked from Paid Exams & Payouts",
+                details = report.summary,
+                dailyPointsSnapshot = if (student.dailyPointsDate == todayDateKey) student.dailyPointsEarned else 0L,
+                totalPointsSnapshot = student.rewardPoints,
+                dateKey = todayDateKey,
+                dedupeKey = "integrity_${currentUid}_${todayDateKey}"
+            )
+        }
+    }
+
     fun submitCurrentQuiz(timedOut: Boolean = false, endedEarlyByQuit: Boolean = false) {
         val current = _quizSession.value
         val tournament = current.tournament ?: return
         if (current.submitting || current.submittedSummary != null) return
 
         timerJob?.cancel()
-        val rawElapsed = (System.currentTimeMillis() - sprintStartMarkMillis).coerceAtLeast(1000L)
+        val rawElapsed = if (sprintStartMonotonicMillis > 0L) {
+            (SystemClock.elapsedRealtime() - sprintStartMonotonicMillis).coerceAtLeast(1000L)
+        } else {
+            (System.currentTimeMillis() - sprintStartMarkMillis).coerceAtLeast(1000L)
+        }
         val finalDuration = if (current.practiceMode) {
             rawElapsed.coerceAtMost(PracticeTournamentRules.TIME_LIMIT_MILLIS)
         } else {
@@ -877,6 +1491,10 @@ class GKLeagueViewModel(
                 durationMillis = finalDuration
             )
 
+            val netScore = PracticeTournamentRules.calculateNetScore(correctCount = correct, wrongCount = wrong)
+            val passed = PracticeTournamentRules.isPassed(netScore)
+            val earnedPoints = PracticeTournamentRules.rewardPointsForScore(netScore)
+
             viewModelScope.launch {
                 _quizSession.value = current.copy(
                     submitting = true,
@@ -900,38 +1518,43 @@ class GKLeagueViewModel(
                             submitting = false,
                             pendingPracticeCredit = null,
                             submittedSummary = TournamentSubmitSummary(
-                                score = correct.toDouble(),
+                                score = netScore,
                                 correctCount = correct,
                                 wrongCount = wrong,
                                 unansweredCount = unanswered,
                                 totalQuestions = tournament.questions.size,
-                                passed = correct >= (tournament.questions.size * 0.6).toInt(),
+                                passed = passed,
                                 rank = 1,
                                 durationMillis = finalDuration,
-                                pointsEarned = PracticeTournamentRules.PARTICIPATION_REWARD_POINTS,
+                                pointsEarned = earnedPoints,
                                 streakAfter = 0L,
                                 timedOut = timedOut
                             )
                         )
+                        awardDailyStreakBonusAutomatically(StreakSourceType.PRACTICE_TEST)
                     },
                     onFailure = { error ->
                         _quizSession.value = _quizSession.value.copy(
                             submitting = false,
                             pendingPracticeCredit = payload,
                             submittedSummary = TournamentSubmitSummary(
-                                score = correct.toDouble(),
+                                score = netScore,
                                 correctCount = correct,
                                 wrongCount = wrong,
                                 unansweredCount = unanswered,
                                 totalQuestions = tournament.questions.size,
-                                passed = correct >= (tournament.questions.size * 0.6).toInt(),
+                                passed = passed,
                                 rank = 1,
                                 durationMillis = finalDuration,
                                 pointsEarned = 0L,
                                 streakAfter = 0L,
                                 timedOut = timedOut,
                                 rewardCreditError = error.message
-                                    ?: "+1 பரிசுப் புள்ளியைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+                                    ?: if (passed) {
+                                        "+${PracticeTournamentRules.PASS_REWARD_POINTS} தேர்ச்சிப் புள்ளிகளைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+                                    } else {
+                                        "பயிற்சித் தேர்வு முடிவைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+                                    }
                             )
                         )
                     }
@@ -945,6 +1568,46 @@ class GKLeagueViewModel(
             _quizSession.value = current.copy(
                 errorMessage = "மாணவர் சுயவிவரம் ஏற்றப்படவில்லை. மீண்டும் முயற்சிக்கவும்."
             )
+            return
+        }
+
+        val paidConfig = current.paidTournamentConfig
+        if (paidConfig != null) {
+            val paidDuration = rawElapsed.coerceAtMost(paidConfig.timeLimitMillis)
+            viewModelScope.launch {
+                _quizSession.value = current.copy(
+                    submitting = true,
+                    elapsedMillis = paidDuration,
+                    remainingMillis = (paidConfig.timeLimitMillis - paidDuration).coerceAtLeast(0L),
+                    errorMessage = null
+                )
+                val result = paidTournamentRepository.submitPaidTournamentQuiz(
+                    student = profile,
+                    paidConfig = paidConfig,
+                    paper = tournament,
+                    selectedAnswers = answersList,
+                    durationMillis = paidDuration,
+                    timedOut = timedOut
+                )
+                result.fold(
+                    onSuccess = { summary ->
+                        _quizSession.value = _quizSession.value.copy(
+                            submitting = false,
+                            submittedSummary = summary
+                        )
+                        awardDailyStreakBonusAutomatically(StreakSourceType.PAID_TOURNAMENT)
+                        if (paidConfig.evaluate().isResultDeclared) {
+                            triggerPaidTournamentResultSettlement(paidConfig)
+                        }
+                    },
+                    onFailure = { error ->
+                        _quizSession.value = _quizSession.value.copy(
+                            submitting = false,
+                            errorMessage = error.message ?: "சிறப்புப் போட்டி முடிவைச் சமர்ப்பிக்க முடியவில்லை."
+                        )
+                    }
+                )
+            }
             return
         }
 
@@ -970,6 +1633,14 @@ class GKLeagueViewModel(
                         submitting = false,
                         submittedSummary = summary
                     )
+                    awardDailyStreakBonusAutomatically(StreakSourceType.DAILY_EXAM)
+                    if (TournamentScheduleEngine.isResultDeclaredForDate(
+                            dateKey = tournament.dateKey,
+                            settings = tournamentSettings.value
+                        )
+                    ) {
+                        triggerResultSettlementForDate(tournament.dateKey)
+                    }
                 },
                 onFailure = { error ->
                     _quizSession.value = _quizSession.value.copy(
@@ -981,11 +1652,284 @@ class GKLeagueViewModel(
         }
     }
 
+    // --- EXTRA PAID TOURNAMENTS (MORNING 8 AM, AFTERNOON 3 PM & ADMIN SPECIALS) ---
+
+    fun ensureTodayPaidTournamentsSeeded() {
+        val dateKey = todayDateKey
+        if (dateKey.isBlank()) return
+        viewModelScope.launch {
+            paidTournamentRepository.ensureDefaultDailyPaidTournaments(dateKey)
+        }
+    }
+
+    fun retryPaidTournaments() {
+        _paidTournamentsRetryNonce.value = _paidTournamentsRetryNonce.value + 1
+        ensureTodayPaidTournamentsSeeded()
+    }
+
+    fun selectPaidTournamentForLeaderboard(tournamentId: String?) {
+        _selectedPaidLeaderboardTournamentId.value = tournamentId
+    }
+
+    fun dismissPaidTournamentFeedback() {
+        _paidTournamentFeedback.value = null
+    }
+
+    fun registerForPaidTournament(config: PaidTournamentConfig, onRegistered: () -> Unit = {}) {
+        val tId = config.effectiveId
+        if (_registeringPaidTournamentId.value != null || tId.isBlank()) return
+        if (_deviceIntegrityReport.value.shouldLockSensitiveFeatures) {
+            _paidTournamentFeedback.value = RewardFeedback(
+                message = "பாதுகாப்புக் கட்டுப்பாடு: Root / மாற்றப்பட்ட சாதனத்தில் சிறப்புப் புள்ளிகள் போட்டிகள் தற்காலிகமாகப் பூட்டப்பட்டுள்ளன.",
+                isError = true
+            )
+            return
+        }
+        val student = (studentProfileState.value as? UiState.Success)?.data
+        if (student == null) {
+            _paidTournamentFeedback.value = RewardFeedback(
+                message = "மாணவர் சுயவிவரம் ஏற்றப்படவில்லை. மீண்டும் முயற்சிக்கவும்.",
+                isError = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            _registeringPaidTournamentId.value = tId
+            _paidTournamentFeedback.value = null
+            val result = paidTournamentRepository.registerForPaidTournament(
+                student = student,
+                tournament = config
+            )
+            _registeringPaidTournamentId.value = null
+            result.fold(
+                onSuccess = { newBalance ->
+                    _paidTournamentFeedback.value = RewardFeedback(
+                        message = "✅ '${config.title}' போட்டியில் வெற்றிகரமாகப் பதிவு செய்யப்பட்டது! -${config.entryFeePoints} புள்ளிகள் கழிக்கப்பட்டது (உங்கள் இருப்பு: $newBalance புள்ளிகள்)."
+                    )
+                    onRegistered()
+                },
+                onFailure = { error ->
+                    _paidTournamentFeedback.value = RewardFeedback(
+                        message = error.message ?: "போட்டியில் பதிவு செய்ய முடியவில்லை.",
+                        isError = true
+                    )
+                }
+            )
+        }
+    }
+
+    fun launchPaidTournament(config: PaidTournamentConfig, reviewOnly: Boolean = false) {
+        val tId = config.effectiveId
+        if (tId.isBlank()) return
+
+        val myAttempts = (myPaidAttemptsState.value as? UiState.Success)?.data.orEmpty()
+        val existingAttempt = myAttempts.firstOrNull { it.tournamentId == tId || it.docId == tId }
+        if (!reviewOnly && existingAttempt != null) {
+            launchPaidTournament(config = config, reviewOnly = true)
+            return
+        }
+
+        if (!reviewOnly) {
+            if (_deviceIntegrityReport.value.shouldLockSensitiveFeatures) {
+                _paidTournamentFeedback.value = RewardFeedback(
+                    message = "பாதுகாப்புக் கட்டுப்பாடு: Root / மாற்றப்பட்ட சாதனத்தில் சிறப்புத் தேர்வைத் தொடங்க முடியாது.",
+                    isError = true
+                )
+                return
+            }
+            if (config.isCancelled) {
+                _paidTournamentFeedback.value = RewardFeedback(
+                    message = "இந்தப் போட்டி நிர்வாகியால் ரத்து செய்யப்பட்டுள்ளது. நுழைவுக் கட்டணப் புள்ளிகள் திருப்பி அளிக்கப்பட்டன.",
+                    isError = true
+                )
+                return
+            }
+            val eval = config.evaluate()
+            if (!eval.isExamOpen) {
+                _paidTournamentFeedback.value = RewardFeedback(
+                    message = "இந்த சிறப்புத் தேர்வு ${config.dateKey} அன்று ${config.formattedWindowRangeIst()} நேரத்தில் மட்டுமே திறக்கும்!",
+                    isError = true
+                )
+                return
+            }
+            val myRegs = (paidRegistrationsState.value as? UiState.Success)?.data.orEmpty()
+            val isRegistered = myRegs.any { it.tournamentId == tId && it.uid == currentUid && !it.refunded }
+            if (!isRegistered) {
+                _paidTournamentFeedback.value = RewardFeedback(
+                    message = "தேர்வைத் தொடங்குவதற்கு முன்பு ${config.entryFeePoints} புள்ளிகள் செலுத்திப் பதிவு செய்யவும்.",
+                    isError = true
+                )
+                return
+            }
+        }
+
+        timerJob?.cancel()
+        val limitMillis = config.timeLimitMillis
+        viewModelScope.launch {
+            _quizSession.value = QuizSessionState(
+                active = true,
+                reviewOnly = reviewOnly,
+                practiceMode = false,
+                paidTournamentConfig = config,
+                loading = true,
+                timeLimitMillis = limitMillis,
+                remainingMillis = limitMillis
+            )
+
+            if (reviewOnly) {
+                if (existingAttempt == null || existingAttempt.questions.isEmpty()) {
+                    _quizSession.value = QuizSessionState(
+                        active = true,
+                        reviewOnly = true,
+                        practiceMode = false,
+                        paidTournamentConfig = config,
+                        loading = false,
+                        errorMessage = "இந்த சிறப்புப் போட்டியின் விடைத்தாள் விவரங்கள் கிடைக்கவில்லை."
+                    )
+                    return@launch
+                }
+                val reviewPaper = DailyTournament(
+                    docId = "paid_${tId}_$currentUid",
+                    dateKey = config.dateKey,
+                    title = config.title,
+                    theme = config.subtitle.ifBlank { "சிறப்புப் புள்ளிகள் போட்டி" },
+                    questions = existingAttempt.questions,
+                    createdByUid = currentUid
+                )
+                val answersMap = existingAttempt.selectedAnswers
+                    .mapIndexedNotNull { idx, ans ->
+                        val intAns = ans.toInt()
+                        if (intAns >= 0) idx to intAns else null
+                    }
+                    .toMap()
+                val passedFlag = existingAttempt.passed || existingAttempt.score >= config.passMark
+                val rankInt = existingAttempt.rank.toInt().coerceAtLeast(1)
+                val projectedPts = config.prizeForRank(rank = rankInt, passed = passedFlag)
+                val isDeclared = config.evaluate().isResultDeclared
+                val allocated = existingAttempt.pointsAllocated || existingAttempt.pointsEarned > 0L || isDeclared
+                val effectiveEarned = when {
+                    existingAttempt.pointsAllocated || existingAttempt.pointsEarned > 0L -> existingAttempt.pointsEarned
+                    isDeclared -> projectedPts
+                    else -> 0L
+                }
+
+                _quizSession.value = QuizSessionState(
+                    active = true,
+                    reviewOnly = true,
+                    practiceMode = false,
+                    paidTournamentConfig = config,
+                    loading = false,
+                    tournament = reviewPaper,
+                    selectedAnswers = answersMap,
+                    elapsedMillis = existingAttempt.durationMillis,
+                    timeLimitMillis = limitMillis,
+                    remainingMillis = (limitMillis - existingAttempt.durationMillis).coerceAtLeast(0L),
+                    submittedSummary = TournamentSubmitSummary(
+                        score = existingAttempt.score,
+                        correctCount = existingAttempt.correctCount.toInt(),
+                        wrongCount = existingAttempt.wrongCount.toInt(),
+                        unansweredCount = existingAttempt.unansweredCount.toInt(),
+                        totalQuestions = existingAttempt.totalQuestions.toInt(),
+                        passed = passedFlag,
+                        rank = rankInt,
+                        durationMillis = existingAttempt.durationMillis,
+                        pointsEarned = effectiveEarned,
+                        projectedPoints = projectedPts,
+                        pointsAllocated = allocated,
+                        streakAfter = (studentProfileState.value as? UiState.Success)?.data?.currentStreak ?: 1L
+                    )
+                )
+                return@launch
+            }
+
+            val paperResult = paidTournamentRepository.createPaidTournamentPaper(
+                tournament = config,
+                leagueRepository = repository
+            )
+            paperResult.fold(
+                onSuccess = { paper ->
+                    val startedNow = System.currentTimeMillis()
+                    sprintStartMarkMillis = startedNow
+                    _quizSession.value = QuizSessionState(
+                        active = true,
+                        practiceMode = false,
+                        paidTournamentConfig = config,
+                        loading = false,
+                        tournament = paper,
+                        timeLimitMillis = limitMillis,
+                        remainingMillis = limitMillis
+                    )
+                    startExamTimer(
+                        isOfficialCountdown = false,
+                        timeLimitMillis = limitMillis,
+                        startMarkMillis = startedNow
+                    )
+                },
+                onFailure = { error ->
+                    _quizSession.value = QuizSessionState(
+                        active = true,
+                        practiceMode = false,
+                        paidTournamentConfig = config,
+                        loading = false,
+                        errorMessage = error.message ?: "சிறப்புப் போட்டி வினாக்களை ஏற்ற முடியவில்லை."
+                    )
+                }
+            )
+        }
+    }
+
+    private fun triggerPaidTournamentResultSettlement(config: PaidTournamentConfig) {
+        val tId = config.effectiveId
+        if (tId.isBlank() || tId in settledPaidTournamentsThisSession) return
+        if (!inFlightPaidSettlements.add(tId)) return
+        viewModelScope.launch {
+            try {
+                val res = paidTournamentRepository.settlePaidTournamentResult(config)
+                res.onSuccess { outcome ->
+                    settledPaidTournamentsThisSession.add(tId)
+                    if (outcome != null && outcome.pointsAllocated > 0L) {
+                        val worth = PrizeValuePolicy.formatRupeeWorth(outcome.pointsAllocated)
+                        val msg = "🏆 '${config.title}' முடிவு வெளியானது! தரம் #${outcome.finalRank} • +${outcome.pointsAllocated} பரிசுப் புள்ளிகள் ($worth) உங்கள் கணக்கில் சேர்க்கப்பட்டது!"
+                        _paidTournamentFeedback.value = RewardFeedback(message = msg)
+                        _rewardFeedback.value = RewardFeedback(message = msg)
+                    }
+                }
+            } finally {
+                inFlightPaidSettlements.remove(tId)
+            }
+        }
+    }
+
+    private fun triggerCancelledPaidTournamentRefund(config: PaidTournamentConfig) {
+        val tId = config.effectiveId
+        if (tId.isBlank() || !inFlightPaidRefunds.add(tId)) return
+        viewModelScope.launch {
+            try {
+                val res = paidTournamentRepository.refundCancelledRegistrationIfNeeded(tId)
+                res.onSuccess { refundedPts ->
+                    if (refundedPts > 0L) {
+                        val msg = "ℹ️ '${config.title}' போட்டி ரத்து செய்யப்பட்டதால், உங்கள் நுழைவுக் கட்டணம் +$refundedPts புள்ளிகள் கணக்கில் திருப்பி அளிக்கப்பட்டது."
+                        _paidTournamentFeedback.value = RewardFeedback(message = msg)
+                        _rewardFeedback.value = RewardFeedback(message = msg)
+                    }
+                }
+            } finally {
+                inFlightPaidRefunds.remove(tId)
+            }
+        }
+    }
+
     fun retryPracticeRewardCredit() {
         val current = _quizSession.value
         val payload = current.pendingPracticeCredit ?: return
         val existingSummary = current.submittedSummary ?: return
         if (current.submitting) return
+
+        val netScore = PracticeTournamentRules.calculateNetScore(
+            correctCount = payload.correctCount,
+            wrongCount = payload.wrongCount
+        )
+        val earnedPoints = PracticeTournamentRules.rewardPointsForScore(netScore)
 
         viewModelScope.launch {
             _quizSession.value = current.copy(submitting = true)
@@ -1005,17 +1949,20 @@ class GKLeagueViewModel(
                         submitting = false,
                         pendingPracticeCredit = null,
                         submittedSummary = existingSummary.copy(
-                            pointsEarned = PracticeTournamentRules.PARTICIPATION_REWARD_POINTS,
+                            score = netScore,
+                            passed = PracticeTournamentRules.isPassed(netScore),
+                            pointsEarned = earnedPoints,
                             rewardCreditError = null
                         )
                     )
+                    awardDailyStreakBonusAutomatically(StreakSourceType.PRACTICE_TEST)
                 },
                 onFailure = { error ->
                     _quizSession.value = _quizSession.value.copy(
                         submitting = false,
                         submittedSummary = existingSummary.copy(
                             rewardCreditError = error.message
-                                ?: "+1 பரிசுப் புள்ளியைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+                                ?: "+${PracticeTournamentRules.PASS_REWARD_POINTS} தேர்ச்சிப் புள்ளிகளைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
                         )
                     )
                 }
@@ -1062,6 +2009,13 @@ class GKLeagueViewModel(
     // --- REWARDS ---
 
     fun claimReward(item: RewardCatalogItem) {
+        if (_deviceIntegrityReport.value.shouldLockSensitiveFeatures) {
+            _rewardFeedback.value = RewardFeedback(
+                message = "பாதுகாப்புக் கட்டுப்பாடு: Root / மாற்றப்பட்ட சாதனத்தில் பரிசு மற்றும் பணப் பரிசு பெறுவது பூட்டப்பட்டுள்ளது.",
+                isError = true
+            )
+            return
+        }
         val monthlyList = (monthlyLeaderboardState.value as? UiState.Success)?.data.orEmpty()
         val myMonthlyRank = monthlyList.indexOfFirst { it.uid == currentUid }
             .takeIf { it >= 0 }
@@ -1093,6 +2047,13 @@ class GKLeagueViewModel(
         upiId: String,
         onSuccess: () -> Unit = {}
     ) {
+        if (_deviceIntegrityReport.value.shouldLockSensitiveFeatures) {
+            _rewardFeedback.value = RewardFeedback(
+                message = "பாதுகாப்புக் கட்டுப்பாடு: Root / மாற்றப்பட்ட சாதனத்தில் UPI பணப் பரிசு கோரிக்கை பூட்டப்பட்டுள்ளது.",
+                isError = true
+            )
+            return
+        }
         viewModelScope.launch {
             _claimingRewardId.value = "cash_payout"
             val result = repository.claimCashPayout(
@@ -1124,6 +2085,70 @@ class GKLeagueViewModel(
 
     fun dismissRewardFeedback() {
         _rewardFeedback.value = null
+    }
+
+    // --- DAILY STREAK & MILESTONE BONUS ---
+
+    private fun awardDailyStreakBonusAutomatically(sourceType: String) {
+        viewModelScope.launch {
+            val result = repository.claimDailyStreakBonus(
+                uid = currentUid,
+                sourceType = sourceType
+            )
+            result.onSuccess { outcome ->
+                if (outcome is StreakBonusClaimResult.Awarded) {
+                    _streakFeedback.value = RewardFeedback(
+                        message = buildStreakAwardedMessage(outcome)
+                    )
+                }
+            }
+        }
+    }
+
+    fun claimTodayStreakBonusIfEligible(sourceType: String) {
+        if (_claimingStreakBonus.value) return
+        viewModelScope.launch {
+            _claimingStreakBonus.value = true
+            val result = repository.claimDailyStreakBonus(
+                uid = currentUid,
+                sourceType = sourceType
+            )
+            _claimingStreakBonus.value = false
+            result.fold(
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        is StreakBonusClaimResult.Awarded -> {
+                            _streakFeedback.value = RewardFeedback(
+                                message = buildStreakAwardedMessage(outcome)
+                            )
+                        }
+                        StreakBonusClaimResult.AlreadyClaimed -> {
+                            _streakFeedback.value = RewardFeedback(
+                                message = "இன்றைய தொடர் வெற்றி போனஸ் ஏற்கனவே சேர்க்கப்பட்டுவிட்டது."
+                            )
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    _streakFeedback.value = RewardFeedback(
+                        message = error.message ?: "தொடர் போனஸைப் பெற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+                        isError = true
+                    )
+                }
+            )
+        }
+    }
+
+    fun dismissStreakFeedback() {
+        _streakFeedback.value = null
+    }
+
+    private fun buildStreakAwardedMessage(outcome: StreakBonusClaimResult.Awarded): String {
+        return if (outcome.milestoneBonus > 0L) {
+            "🔥 ${outcome.streakDay} நாள் தொடர் + மைல்கல் போனஸ்! +${outcome.totalBonus} புள்ளிகள் (+${outcome.dailyBonus} தினசரி + ${outcome.milestoneBonus} மைல்கல்) சேர்க்கப்பட்டது!"
+        } else {
+            "🔥 ${outcome.streakDay} நாள் தொடர் போனஸ்! +${outcome.totalBonus} பரிசுப் புள்ளிகள் உங்கள் கணக்கில் சேர்க்கப்பட்டது!"
+        }
     }
 
     // --- IN-APP FIRESTORE SUPPORT CHAT ("CHAT US") ---
@@ -1324,6 +2349,9 @@ class GKLeagueViewModel(
                 appContext = appCtx,
                 repository = GKLeagueRepository(appCtx),
                 adminRepository = AdminRepository(appCtx),
+                paidTournamentRepository = PaidTournamentRepository(appCtx),
+                institutionDirectoryRepository = InstitutionDirectoryRepository(appCtx),
+                securityAlertRepository = SecurityAlertRepository(appCtx),
                 draftStore = ActiveTournamentDraftStore(appCtx)
             ) as T
         }

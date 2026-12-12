@@ -19,13 +19,46 @@ data class TextbookSeedItem(
 ) {
     val category: String
         get() = "வகுப்பு $standard • $subject"
+
+    fun toTextbookQuestion(): TextbookQuestion = TextbookQuestion(
+        docId = id,
+        standard = standard,
+        subject = subject,
+        category = category,
+        difficulty = difficulty,
+        prompt = prompt,
+        correctAnswer = correctAnswer,
+        wrongAnswers = wrongAnswers,
+        options = options,
+        correctIndex = correctIndex,
+        explanation = explanation,
+        visibility = "public_question_bank"
+    )
+}
+
+data class QuestionBankSummary(
+    val totalCount: Int = 8050,
+    val countsByStandard: Map<Int, Int> = emptyMap(),
+    val countsBySubject: Map<String, Int> = emptyMap()
+) {
+    companion object {
+        fun fromQuestions(questions: List<TextbookQuestion>): QuestionBankSummary {
+            if (questions.isEmpty()) return QuestionBankSummary()
+            return QuestionBankSummary(
+                totalCount = questions.size,
+                countsByStandard = questions.groupingBy { it.standard }.eachCount(),
+                countsBySubject = questions.groupingBy { it.subject }.eachCount()
+            )
+        }
+    }
 }
 
 /**
  * Loads the bundled Tamil Nadu State Board (Samacheer Kalvi) Class 6 to Class 12
- * textbook question bank (1,050+ questions with explicit correct answer, 3 wrong answers,
- * and deterministically shuffled 4-option choices) from `assets/question_bank/class_06..12.jsonl`.
- * Seeded silently into Firebase Firestore (`question_bank`) in chunked batches.
+ * textbook question bank (8,050+ verified questions across 14 JSONL files with explicit
+ * correct answer, 3 wrong answers, and deterministically shuffled 4-option choices)
+ * from `assets/question_bank/class_06..12.jsonl` and `class_06_ext..12_ext.jsonl`.
+ * Loaded locally on Dispatchers.IO and merged with any custom Firestore `question_bank` overlay.
  */
 object TamilNaduTextbookData {
 
@@ -36,11 +69,20 @@ object TamilNaduTextbookData {
     val SUBJECTS: List<String> = listOf(
         "தமிழ்",
         "அறிவியல்",
+        "இயற்பியல்",
+        "வேதியியல்",
+        "உயிரியல்",
+        "கணிதம்",
         "வரலாறு",
         "புவியியல்",
         "குடிமையியல்",
-        "பொருளாதாரம்",
-        "கணிதம்"
+        "பொருளாதாரம்"
+    )
+
+    val HIGHER_SECONDARY_SUBJECTS: Set<String> = setOf(
+        "இயற்பியல்",
+        "வேதியியல்",
+        "உயிரியல்"
     )
 
     val ASSET_FILES: List<String> = listOf(
@@ -50,7 +92,14 @@ object TamilNaduTextbookData {
         "question_bank/class_09.jsonl",
         "question_bank/class_10.jsonl",
         "question_bank/class_11.jsonl",
-        "question_bank/class_12.jsonl"
+        "question_bank/class_12.jsonl",
+        "question_bank/class_06_ext.jsonl",
+        "question_bank/class_07_ext.jsonl",
+        "question_bank/class_08_ext.jsonl",
+        "question_bank/class_09_ext.jsonl",
+        "question_bank/class_10_ext.jsonl",
+        "question_bank/class_11_ext.jsonl",
+        "question_bank/class_12_ext.jsonl"
     )
 
     @Volatile
